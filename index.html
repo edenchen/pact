@@ -1,0 +1,1507 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pact — Hold Each Other Accountable</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,400;0,9..144,500;0,9..144,600;0,9..144,700;0,9..144,800;1,9..144,400;1,9..144,500&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            amber: { brand: '#D4920B', light: '#F0C75E', dark: '#9A6A08' },
+            slate: { brand: '#1E2432', mid: '#2A3142', light: '#353D50' },
+            cream: { DEFAULT: '#FAF7F2', dark: '#F0EBE1' },
+            sage: { DEFAULT: '#5B8C5A', light: '#7BAF7A', dark: '#3E6A3D' },
+            coral: { DEFAULT: '#D4654A', light: '#E8907A', dark: '#B5432A' },
+          },
+          fontFamily: {
+            display: ['Fraunces', 'serif'],
+            body: ['Plus Jakarta Sans', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    * { font-family: 'Plus Jakarta Sans', sans-serif; }
+    h1, h2, h3, h4, .font-display { font-family: 'Fraunces', serif; }
+
+    /* Noise texture overlay */
+    .noise::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      opacity: 0.03;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+      background-repeat: repeat;
+      background-size: 256px 256px;
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    /* Page transitions */
+    .page-enter { animation: pageIn 0.35s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    @keyframes pageIn {
+      from { opacity: 0; transform: translateY(12px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Check-in celebration */
+    .check-celebrate { animation: celebrate 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) forwards; }
+    @keyframes celebrate {
+      0% { transform: scale(1); }
+      40% { transform: scale(1.15); }
+      100% { transform: scale(1); }
+    }
+
+    .check-ring { animation: ringPulse 0.8s ease-out forwards; }
+    @keyframes ringPulse {
+      0% { transform: scale(0.8); opacity: 1; }
+      100% { transform: scale(2); opacity: 0; }
+    }
+
+    /* Stagger children */
+    .stagger > * { opacity: 0; animation: staggerIn 0.4s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    .stagger > *:nth-child(1) { animation-delay: 0.05s; }
+    .stagger > *:nth-child(2) { animation-delay: 0.1s; }
+    .stagger > *:nth-child(3) { animation-delay: 0.15s; }
+    .stagger > *:nth-child(4) { animation-delay: 0.2s; }
+    .stagger > *:nth-child(5) { animation-delay: 0.25s; }
+    .stagger > *:nth-child(6) { animation-delay: 0.3s; }
+    .stagger > *:nth-child(7) { animation-delay: 0.35s; }
+    .stagger > *:nth-child(8) { animation-delay: 0.4s; }
+    @keyframes staggerIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Toast */
+    .toast-enter { animation: toastIn 0.4s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    .toast-exit { animation: toastOut 0.3s ease-in forwards; }
+    @keyframes toastIn {
+      from { opacity: 0; transform: translateY(16px) scale(0.95); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    @keyframes toastOut {
+      from { opacity: 1; transform: translateY(0) scale(1); }
+      to { opacity: 0; transform: translateY(16px) scale(0.95); }
+    }
+
+    /* Skeleton loading */
+    .skeleton {
+      background: linear-gradient(90deg, #e8e3da 25%, #f0ebe1 50%, #e8e3da 75%);
+      background-size: 200% 100%;
+      animation: shimmer 1.5s infinite;
+      border-radius: 6px;
+    }
+    @keyframes shimmer {
+      0% { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+
+    /* Heatmap cell hover */
+    .heat-cell { transition: transform 0.15s cubic-bezier(0.22, 1, 0.36, 1); }
+    .heat-cell:hover { transform: scale(1.6); z-index: 10; }
+
+    /* Focus visible */
+    *:focus-visible {
+      outline: 2px solid #D4920B;
+      outline-offset: 2px;
+      border-radius: 4px;
+    }
+
+    /* Scrollbar */
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #D4920B33; border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: #D4920B66; }
+
+    /* Dot grid pattern */
+    .dot-complete { background-color: #5B8C5A; }
+    .dot-missed { background-color: #D4654A; }
+    .dot-grace { background-color: #D4920B; }
+    .dot-pending { background-color: #e0dbd2; }
+    .dot-future { background-color: #f0ebe122; }
+  </style>
+</head>
+<body class="bg-cream min-h-screen font-body">
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-[100] flex flex-col gap-2 items-center pointer-events-none"></div>
+
+  <!-- App Root -->
+  <div id="app"></div>
+
+  <script>
+    // =========================================================================
+    // CONFIG & SUPABASE INIT
+    // =========================================================================
+    let sb = null;
+    let demoMode = false;
+
+    async function initSupabase() {
+      const forceDemo = new URLSearchParams(window.location.search).get('demo') === '1';
+      if (forceDemo) {
+        console.info('Demo mode forced via URL parameter.');
+        demoMode = true;
+        sb = createDemoClient();
+        return;
+      }
+      try {
+        const res = await fetch('/api/config');
+        if (!res.ok) throw new Error('Config not available');
+        const config = await res.json();
+        if (!config.supabaseUrl || !config.supabaseAnonKey) throw new Error('Empty config');
+        sb = window.supabase.createClient(config.supabaseUrl, config.supabaseAnonKey);
+      } catch (e) {
+        console.warn('Supabase config not found or empty, running in demo mode.');
+        demoMode = true;
+        sb = createDemoClient();
+      }
+    }
+
+    // =========================================================================
+    // DEMO MODE - Mock data and client for local preview
+    // =========================================================================
+    function createDemoClient() {
+      const demoUser = { id: 'demo-user-1', email: 'demo@pact.app', user_metadata: { display_name: 'Demo User' } };
+      let isSignedIn = false;
+      const authListeners = [];
+
+      const demoProfiles = [
+        { id: 'demo-user-1', display_name: 'You', email: 'demo@pact.app' },
+        { id: 'demo-user-2', display_name: 'Jordan K.', email: 'jordan@example.com' },
+        { id: 'demo-user-3', display_name: 'Alex M.', email: 'alex@example.com' },
+        { id: 'demo-user-4', display_name: 'Sam R.', email: 'sam@example.com' },
+        { id: 'demo-user-5', display_name: 'Chris B.', email: 'chris@example.com' },
+      ];
+
+      const demoOrgs = [
+        { id: 'org-1', name: 'Morning Runners', description: 'Run at least 2 miles every morning', invite_code: 'RUNFAST1', created_by: 'demo-user-1', created_at: '2026-02-01' },
+        { id: 'org-2', name: 'No Sugar Squad', description: 'Avoid added sugar for 30 days', invite_code: 'NOSUGAR2', created_by: 'demo-user-2', created_at: '2026-02-15' },
+        { id: 'org-3', name: 'Ship Daily', description: 'Ship or commit code every single day', invite_code: 'SHIPIT33', created_by: 'demo-user-1', created_at: '2026-03-01' },
+      ];
+
+      const demoChallenges = [
+        { id: 'ch-1', org_id: 'org-1', name: 'Daily 2-Mile Run', description: 'Run at least 2 miles every morning before 9am', challenge_type: 'do', frequency: 'daily', stake_amount: 5, grace_period: 1, start_date: '2026-02-01', active: true },
+        { id: 'ch-2', org_id: 'org-2', name: 'No Added Sugar', description: 'Avoid all added sugar including sweetened drinks', challenge_type: 'avoid', frequency: 'daily', stake_amount: 10, grace_period: 2, start_date: '2026-02-15', active: true },
+        { id: 'ch-3', org_id: 'org-3', name: 'Daily Code Commit', description: 'Push at least one meaningful commit to any project', challenge_type: 'do', frequency: 'daily', stake_amount: 5, grace_period: 0, start_date: '2026-03-01', active: true },
+      ];
+
+      const demoOrgMembers = [
+        { id: 'm1', org_id: 'org-1', user_id: 'demo-user-1', active: true },
+        { id: 'm2', org_id: 'org-1', user_id: 'demo-user-2', active: true },
+        { id: 'm3', org_id: 'org-1', user_id: 'demo-user-3', active: true },
+        { id: 'm4', org_id: 'org-2', user_id: 'demo-user-1', active: true },
+        { id: 'm5', org_id: 'org-2', user_id: 'demo-user-2', active: true },
+        { id: 'm6', org_id: 'org-2', user_id: 'demo-user-4', active: true },
+        { id: 'm7', org_id: 'org-2', user_id: 'demo-user-5', active: true },
+        { id: 'm8', org_id: 'org-3', user_id: 'demo-user-1', active: true },
+        { id: 'm9', org_id: 'org-3', user_id: 'demo-user-3', active: true },
+      ];
+
+      // Generate check-ins for past 14 days
+      const demoCheckIns = [];
+      const today = new Date();
+      for (let d = 0; d < 14; d++) {
+        const date = new Date(today);
+        date.setDate(date.getDate() - d);
+        const ds = date.toISOString().split('T')[0];
+        demoChallenges.forEach(ch => {
+          demoOrgMembers.filter(m => m.org_id === ch.org_id).forEach(m => {
+            // Skip today for demo-user-1 on ch-1 to show pending state
+            if (d === 0 && m.user_id === 'demo-user-1' && ch.id === 'ch-1') return;
+            const completed = Math.random() > (d < 3 ? 0.15 : 0.25);
+            demoCheckIns.push({
+              id: `ci-${ch.id}-${m.user_id}-${ds}`,
+              challenge_id: ch.id,
+              user_id: m.user_id,
+              check_date: ds,
+              completed,
+              created_at: ds,
+            });
+          });
+        });
+      }
+
+      function filterData(table, query) {
+        const datasets = {
+          profiles: demoProfiles,
+          orgs: demoOrgs,
+          challenges: demoChallenges,
+          org_members: demoOrgMembers,
+          check_ins: demoCheckIns,
+        };
+        let data = [...(datasets[table] || [])];
+        if (query._filters) {
+          query._filters.forEach(f => {
+            if (f.op === 'eq') data = data.filter(r => r[f.col] === f.val);
+            else if (f.op === 'in') data = data.filter(r => f.val.includes(r[f.col]));
+            else if (f.op === 'gte') data = data.filter(r => r[f.col] >= f.val);
+            else if (f.op === 'lte') data = data.filter(r => r[f.col] <= f.val);
+          });
+        }
+        if (query._order) {
+          data.sort((a, b) => {
+            const va = a[query._order.col], vb = b[query._order.col];
+            return query._order.asc ? (va > vb ? 1 : -1) : (va < vb ? 1 : -1);
+          });
+        }
+        if (query._single) return { data: data[0] || null, error: null };
+        return { data, error: null };
+      }
+
+      function createQueryBuilder(table) {
+        const q = {
+          _table: table, _filters: [], _order: null, _single: false, _selectCols: '*',
+          select(cols) { q._selectCols = cols; return q; },
+          eq(col, val) { q._filters.push({ op: 'eq', col, val }); return q; },
+          in(col, val) { q._filters.push({ op: 'in', col, val }); return q; },
+          gte(col, val) { q._filters.push({ op: 'gte', col, val }); return q; },
+          lte(col, val) { q._filters.push({ op: 'lte', col, val }); return q; },
+          order(col, opts) { q._order = { col, asc: opts?.ascending !== false }; return q; },
+          single() { q._single = true; return q; },
+          then(resolve) { resolve(filterData(table, q)); },
+        };
+        return q;
+      }
+
+      return {
+        auth: {
+          getUser: async () => isSignedIn ? { data: { user: demoUser }, error: null } : { data: { user: null }, error: null },
+          signUp: async ({ email, password, options }) => {
+            isSignedIn = true;
+            const name = options?.data?.display_name || email.split('@')[0];
+            demoUser.email = email;
+            demoUser.user_metadata.display_name = name;
+            demoProfiles[0].display_name = name;
+            demoProfiles[0].email = email;
+            authListeners.forEach(cb => cb('SIGNED_IN', { user: demoUser }));
+            return { data: { user: demoUser }, error: null };
+          },
+          signInWithPassword: async ({ email, password }) => {
+            isSignedIn = true;
+            demoUser.email = email;
+            authListeners.forEach(cb => cb('SIGNED_IN', { user: demoUser }));
+            return { data: { user: demoUser }, error: null };
+          },
+          signOut: async () => {
+            isSignedIn = false;
+            authListeners.forEach(cb => cb('SIGNED_OUT', null));
+            return { error: null };
+          },
+          onAuthStateChange: (cb) => {
+            authListeners.push(cb);
+            if (isSignedIn) setTimeout(() => cb('SIGNED_IN', { user: demoUser }), 10);
+            return { data: { subscription: { unsubscribe: () => {} } } };
+          },
+        },
+        from: (table) => {
+          const builder = {
+            select: (cols) => createQueryBuilder(table).select(cols),
+            insert: async (rows) => {
+              const arr = Array.isArray(rows) ? rows : [rows];
+              const datasets = { profiles: demoProfiles, orgs: demoOrgs, challenges: demoChallenges, org_members: demoOrgMembers, check_ins: demoCheckIns };
+              const target = datasets[table];
+              if (target) {
+                arr.forEach(r => {
+                  if (!r.id) r.id = 'gen-' + Math.random().toString(36).slice(2, 10);
+                  target.push(r);
+                });
+              }
+              return { data: arr, error: null, select: () => ({ single: async () => ({ data: arr[0], error: null }) }) };
+            },
+            upsert: async (rows, opts) => {
+              const arr = Array.isArray(rows) ? rows : [rows];
+              const datasets = { check_ins: demoCheckIns };
+              const target = datasets[table];
+              if (target) {
+                arr.forEach(r => {
+                  const idx = target.findIndex(e =>
+                    e.challenge_id === r.challenge_id && e.user_id === r.user_id && e.check_date === r.check_date
+                  );
+                  if (idx >= 0) Object.assign(target[idx], r);
+                  else { if (!r.id) r.id = 'gen-' + Math.random().toString(36).slice(2, 10); target.push(r); }
+                });
+              }
+              return { data: arr, error: null };
+            },
+            update: (vals) => ({
+              eq: async (col, val) => ({ data: [vals], error: null }),
+              match: async (m) => ({ data: [vals], error: null }),
+            }),
+            delete: () => ({
+              eq: async (col, val) => ({ data: [], error: null }),
+            }),
+          };
+          return builder;
+        },
+      };
+    }
+
+    // =========================================================================
+    // GLOBAL STATE
+    // =========================================================================
+    const state = {
+      user: null,
+      profile: null,
+      orgs: [],
+      loading: true,
+      currentRoute: '/',
+      routeParams: {},
+    };
+
+    // =========================================================================
+    // ROUTING
+    // =========================================================================
+    function getRoute() {
+      const hash = window.location.hash.slice(1) || '/';
+      const pactMatch = hash.match(/^\/pact\/(.+)$/);
+      if (pactMatch) return { path: '/pact/:id', params: { id: pactMatch[1] } };
+      return { path: hash, params: {} };
+    }
+
+    function navigate(path) {
+      window.location.hash = '#' + path;
+    }
+
+    window.addEventListener('hashchange', () => {
+      const route = getRoute();
+      state.currentRoute = route.path;
+      state.routeParams = route.params;
+      render();
+    });
+
+    // =========================================================================
+    // TOAST SYSTEM
+    // =========================================================================
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      const colors = {
+        success: 'bg-sage text-white',
+        error: 'bg-coral text-white',
+        info: 'bg-slate-brand text-white',
+        warning: 'bg-amber-brand text-white',
+      };
+      toast.className = `toast-enter pointer-events-auto px-5 py-3 rounded-xl font-medium text-sm shadow-lg ${colors[type] || colors.info}`;
+      toast.style.cssText = 'box-shadow: 0 4px 24px rgba(30,36,50,0.18), 0 1px 4px rgba(30,36,50,0.1);';
+      toast.textContent = message;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.classList.remove('toast-enter');
+        toast.classList.add('toast-exit');
+        setTimeout(() => toast.remove(), 300);
+      }, 3200);
+    }
+
+    // =========================================================================
+    // HELPERS
+    // =========================================================================
+    function todayStr() {
+      return new Date().toISOString().split('T')[0];
+    }
+
+    function daysAgo(n) {
+      const d = new Date();
+      d.setDate(d.getDate() - n);
+      return d.toISOString().split('T')[0];
+    }
+
+    function getWeekStart(dateStr) {
+      const d = new Date(dateStr + 'T00:00:00');
+      const day = d.getDay();
+      const diff = day === 0 ? 6 : day - 1; // Monday = 0
+      d.setDate(d.getDate() - diff);
+      return d.toISOString().split('T')[0];
+    }
+
+    function generateInviteCode() {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let code = '';
+      for (let i = 0; i < 8; i++) code += chars[Math.floor(Math.random() * chars.length)];
+      return code;
+    }
+
+    function calcStreak(checkIns, challengeId, userId) {
+      const relevant = checkIns
+        .filter(c => c.challenge_id === challengeId && c.user_id === userId && c.completed)
+        .map(c => c.check_date)
+        .sort()
+        .reverse();
+      if (!relevant.length) return 0;
+      let streak = 0;
+      let expected = new Date();
+      // If today not checked in, start from yesterday
+      if (!relevant.includes(todayStr())) {
+        expected.setDate(expected.getDate() - 1);
+      }
+      for (let i = 0; i < 60; i++) {
+        const ds = expected.toISOString().split('T')[0];
+        if (relevant.includes(ds)) {
+          streak++;
+          expected.setDate(expected.getDate() - 1);
+        } else break;
+      }
+      return streak;
+    }
+
+    function getGraceUsed(checkIns, challengeId, userId, gracePeriod, startDate) {
+      const weekStart = getWeekStart(todayStr());
+      // Only count from the later of week start or challenge start date
+      const effectiveStart = startDate && startDate > weekStart ? startDate : weekStart;
+
+      let missed = 0;
+      const d = new Date(effectiveStart + 'T00:00:00');
+      const now = new Date(todayStr() + 'T00:00:00');
+      while (d < now) { // Don't count today
+        const ds = d.toISOString().split('T')[0];
+        const ci = checkIns.find(c => c.challenge_id === challengeId && c.user_id === userId && c.check_date === ds);
+        if (!ci || !ci.completed) missed++;
+        d.setDate(d.getDate() + 1);
+      }
+      return missed;
+    }
+
+    function getMemberStatus(checkIns, challengeId, userId, gracePeriod, startDate) {
+      const ci = checkIns.find(c => c.challenge_id === challengeId && c.user_id === userId && c.check_date === todayStr());
+      if (ci && ci.completed) return 'done';
+      const graceUsed = getGraceUsed(checkIns, challengeId, userId, gracePeriod, startDate);
+      if (graceUsed >= gracePeriod && gracePeriod > 0) return 'exceeded';
+      return 'pending';
+    }
+
+    function escapeHtml(str) {
+      const div = document.createElement('div');
+      div.textContent = str;
+      return div.innerHTML;
+    }
+
+    // =========================================================================
+    // DATA FETCHING
+    // =========================================================================
+    async function fetchUserOrgs() {
+      if (!state.user) return [];
+      const { data: memberships } = await sb
+        .from('org_members').select('*').eq('user_id', state.user.id).eq('active', true);
+      if (!memberships || !memberships.length) return [];
+      const orgIds = memberships.map(m => m.org_id);
+      const { data: orgs } = await sb.from('orgs').select('*').in('id', orgIds);
+      return orgs || [];
+    }
+
+    async function fetchOrgDetails(orgId) {
+      const [orgRes, challengeRes, membersRes] = await Promise.all([
+        sb.from('orgs').select('*').eq('id', orgId).single(),
+        sb.from('challenges').select('*').eq('org_id', orgId).eq('active', true),
+        sb.from('org_members').select('*').eq('org_id', orgId).eq('active', true),
+      ]);
+      const org = orgRes.data;
+      const challenges = challengeRes.data || [];
+      const members = membersRes.data || [];
+
+      // Fetch profiles for members
+      const userIds = members.map(m => m.user_id);
+      const { data: profiles } = await sb.from('profiles').select('*').in('id', userIds);
+
+      // Fetch check-ins for past 14 days
+      const { data: checkIns } = await sb
+        .from('check_ins').select('*')
+        .in('challenge_id', challenges.map(c => c.id))
+        .gte('check_date', daysAgo(14));
+
+      return { org, challenges, members, profiles: profiles || [], checkIns: checkIns || [] };
+    }
+
+    async function fetchDashboardData() {
+      const orgs = await fetchUserOrgs();
+      if (!orgs.length) return { orgs: [], challenges: [], memberCounts: {}, checkIns: [] };
+
+      const orgIds = orgs.map(o => o.id);
+      const [challengeRes, memberRes] = await Promise.all([
+        sb.from('challenges').select('*').in('org_id', orgIds).eq('active', true),
+        sb.from('org_members').select('*').in('org_id', orgIds).eq('active', true),
+      ]);
+      const challenges = challengeRes.data || [];
+      const members = memberRes.data || [];
+
+      const memberCounts = {};
+      members.forEach(m => { memberCounts[m.org_id] = (memberCounts[m.org_id] || 0) + 1; });
+
+      // Fetch recent check-ins for streak display
+      const challengeIds = challenges.map(c => c.id);
+      let checkIns = [];
+      if (challengeIds.length) {
+        const { data } = await sb.from('check_ins').select('*')
+          .in('challenge_id', challengeIds).gte('check_date', daysAgo(60));
+        checkIns = data || [];
+      }
+
+      return { orgs, challenges, memberCounts, checkIns };
+    }
+
+    async function fetchProfileStats() {
+      const orgs = await fetchUserOrgs();
+      if (!orgs.length) return { orgs: [], challenges: [], checkIns: [], memberCounts: {} };
+      const orgIds = orgs.map(o => o.id);
+      const { data: challenges } = await sb.from('challenges').select('*').in('org_id', orgIds).eq('active', true);
+      const challengeIds = (challenges || []).map(c => c.id);
+      let checkIns = [];
+      if (challengeIds.length) {
+        const { data } = await sb.from('check_ins').select('*')
+          .in('challenge_id', challengeIds).eq('user_id', state.user.id).gte('check_date', daysAgo(90));
+        checkIns = data || [];
+      }
+      const { data: members } = await sb.from('org_members').select('*').in('org_id', orgIds).eq('active', true);
+      const memberCounts = {};
+      (members || []).forEach(m => { memberCounts[m.org_id] = (memberCounts[m.org_id] || 0) + 1; });
+      return { orgs, challenges: challenges || [], checkIns: checkIns || [], memberCounts };
+    }
+
+    // =========================================================================
+    // RENDER FUNCTIONS
+    // =========================================================================
+    function render() {
+      const app = document.getElementById('app');
+      const route = getRoute();
+      state.currentRoute = route.path;
+      state.routeParams = route.params;
+
+      if (state.loading) {
+        app.innerHTML = renderLoading();
+        return;
+      }
+
+      if (!state.user) {
+        app.innerHTML = renderAuth();
+        attachAuthEvents();
+        return;
+      }
+
+      switch (state.currentRoute) {
+        case '/dashboard':
+          renderDashboard();
+          break;
+        case '/create':
+          app.innerHTML = renderShell(renderCreateForm());
+          attachCreateEvents();
+          break;
+        case '/profile':
+          renderProfile();
+          break;
+        case '/pact/:id':
+          renderPactView(state.routeParams.id);
+          break;
+        default:
+          navigate('/dashboard');
+      }
+    }
+
+    // ---------- Loading ----------
+    function renderLoading() {
+      return `
+        <div class="min-h-screen bg-cream flex items-center justify-center">
+          <div class="text-center">
+            <h1 class="font-display text-4xl text-slate-brand tracking-tight" style="letter-spacing:-0.03em">Pact</h1>
+            <div class="mt-4 flex gap-1.5 justify-center">
+              <span class="w-2 h-2 rounded-full bg-amber-brand opacity-60" style="animation: pulse 1s ease-in-out infinite"></span>
+              <span class="w-2 h-2 rounded-full bg-amber-brand opacity-60" style="animation: pulse 1s ease-in-out 0.15s infinite"></span>
+              <span class="w-2 h-2 rounded-full bg-amber-brand opacity-60" style="animation: pulse 1s ease-in-out 0.3s infinite"></span>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // ---------- App Shell ----------
+    function renderShell(content) {
+      return `
+        <div class="min-h-screen bg-cream relative noise">
+          <!-- Top Nav -->
+          <nav class="sticky top-0 z-50 backdrop-blur-md bg-cream/85 border-b border-amber-brand/10">
+            <div class="max-w-lg mx-auto px-4 h-14 flex items-center justify-between">
+              <a href="#/dashboard" class="font-display text-xl text-slate-brand tracking-tight hover:text-amber-brand transition-colors duration-200" style="letter-spacing:-0.03em">Pact</a>
+              <div class="flex items-center gap-1">
+                <a href="#/dashboard" class="p-2 rounded-lg text-slate-brand/60 hover:text-slate-brand hover:bg-amber-brand/5 active:bg-amber-brand/10 transition-colors duration-200" title="Dashboard">
+                  <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
+                </a>
+                <a href="#/profile" class="p-2 rounded-lg text-slate-brand/60 hover:text-slate-brand hover:bg-amber-brand/5 active:bg-amber-brand/10 transition-colors duration-200" title="Profile">
+                  <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
+                </a>
+                <button onclick="handleSignOut()" class="p-2 rounded-lg text-slate-brand/60 hover:text-coral hover:bg-coral/5 active:bg-coral/10 transition-colors duration-200" title="Sign Out">
+                  <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>
+                </button>
+              </div>
+            </div>
+          </nav>
+          <!-- Content -->
+          <main class="max-w-lg mx-auto px-4 py-6 relative z-10 page-enter">
+            ${content}
+          </main>
+        </div>
+      `;
+    }
+
+    // ---------- Auth ----------
+    function renderAuth() {
+      return `
+        <div class="min-h-screen bg-slate-brand relative noise flex items-center justify-center px-4">
+          <!-- Background decoration -->
+          <div class="absolute inset-0 overflow-hidden pointer-events-none">
+            <div class="absolute top-1/4 -left-32 w-96 h-96 rounded-full" style="background: radial-gradient(circle, rgba(212,146,11,0.12) 0%, transparent 70%)"></div>
+            <div class="absolute bottom-1/4 -right-32 w-96 h-96 rounded-full" style="background: radial-gradient(circle, rgba(91,140,90,0.08) 0%, transparent 70%)"></div>
+          </div>
+
+          <div class="relative z-10 w-full max-w-sm page-enter">
+            <!-- Logo -->
+            <div class="text-center mb-10">
+              <div class="inline-flex items-center justify-center w-16 h-16 rounded-2xl mb-5" style="background: linear-gradient(135deg, #D4920B 0%, #9A6A08 100%); box-shadow: 0 4px 24px rgba(212,146,11,0.3), 0 1px 4px rgba(0,0,0,0.15);">
+                <svg class="w-8 h-8 text-cream" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M7 11.5V14m0-2.5v-6a1.5 1.5 0 113 0m-3 6a1.5 1.5 0 00-3 0v2a7.5 7.5 0 0015 0v-5a1.5 1.5 0 00-3 0m-6-3V11m0-5.5v-1a1.5 1.5 0 013 0v1m0 0V11m0-5.5a1.5 1.5 0 013 0v3m0 0V11"/></svg>
+              </div>
+              <h1 class="font-display text-4xl text-cream font-semibold" style="letter-spacing:-0.03em">Pact</h1>
+              <p class="mt-3 text-cream/55 text-sm leading-relaxed max-w-xs mx-auto" style="line-height:1.7">Hold each other accountable.<br>Put your money where your mouth is.</p>
+            </div>
+
+            <!-- Auth Card -->
+            <div class="rounded-2xl p-6" style="background: #242B3A; box-shadow: 0 8px 40px rgba(0,0,0,0.25), 0 2px 8px rgba(0,0,0,0.15), inset 0 1px 0 rgba(255,255,255,0.04);">
+              <!-- Tabs -->
+              <div class="flex gap-1 p-1 rounded-xl mb-6" style="background: rgba(255,255,255,0.04);">
+                <button id="tab-signin" onclick="switchAuthTab('signin')" class="flex-1 py-2.5 text-sm font-semibold rounded-lg transition-colors duration-200 bg-amber-brand text-cream">Sign In</button>
+                <button id="tab-signup" onclick="switchAuthTab('signup')" class="flex-1 py-2.5 text-sm font-semibold rounded-lg transition-colors duration-200 text-cream/50 hover:text-cream/70">Sign Up</button>
+              </div>
+
+              <form id="auth-form" class="space-y-4">
+                <div id="name-field" class="hidden">
+                  <label class="block text-xs font-semibold text-cream/40 uppercase tracking-wide mb-1.5">Display Name</label>
+                  <input id="auth-name" type="text" placeholder="Your name" class="w-full px-4 py-3 rounded-xl text-sm text-cream placeholder-cream/25 border border-cream/8 focus:border-amber-brand/50 focus:ring-0 outline-none transition-colors duration-200" style="background: rgba(255,255,255,0.03);">
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-cream/40 uppercase tracking-wide mb-1.5">Email</label>
+                  <input id="auth-email" type="email" placeholder="you@example.com" required class="w-full px-4 py-3 rounded-xl text-sm text-cream placeholder-cream/25 border border-cream/8 focus:border-amber-brand/50 focus:ring-0 outline-none transition-colors duration-200" style="background: rgba(255,255,255,0.03);">
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-cream/40 uppercase tracking-wide mb-1.5">Password</label>
+                  <input id="auth-password" type="password" placeholder="At least 6 characters" required minlength="6" class="w-full px-4 py-3 rounded-xl text-sm text-cream placeholder-cream/25 border border-cream/8 focus:border-amber-brand/50 focus:ring-0 outline-none transition-colors duration-200" style="background: rgba(255,255,255,0.03);">
+                </div>
+                <button id="auth-submit" type="submit" class="w-full py-3.5 rounded-xl text-sm font-bold text-slate-brand transition-transform duration-200 hover:scale-[1.02] active:scale-[0.98]" style="background: linear-gradient(135deg, #F0C75E 0%, #D4920B 100%); box-shadow: 0 4px 16px rgba(212,146,11,0.3), 0 1px 3px rgba(0,0,0,0.1);">
+                  Sign In
+                </button>
+              </form>
+
+              ${demoMode ? `
+              <div class="mt-4 pt-4 border-t border-cream/5">
+                <p class="text-cream/30 text-xs text-center mb-3">Running in demo mode</p>
+                <button onclick="handleDemoSignIn()" class="w-full py-2.5 rounded-xl text-xs font-semibold text-cream/60 hover:text-cream hover:bg-cream/5 active:bg-cream/8 border border-cream/8 transition-colors duration-200">
+                  Try Demo Account
+                </button>
+              </div>
+              ` : ''}
+            </div>
+
+            <p class="mt-6 text-center text-cream/25 text-xs">A covenant between friends, not a corporate app.</p>
+          </div>
+        </div>
+      `;
+    }
+
+    let authMode = 'signin';
+
+    function switchAuthTab(mode) {
+      authMode = mode;
+      const tabSignin = document.getElementById('tab-signin');
+      const tabSignup = document.getElementById('tab-signup');
+      const nameField = document.getElementById('name-field');
+      const submitBtn = document.getElementById('auth-submit');
+
+      if (mode === 'signup') {
+        tabSignup.className = 'flex-1 py-2.5 text-sm font-semibold rounded-lg transition-colors duration-200 bg-amber-brand text-cream';
+        tabSignin.className = 'flex-1 py-2.5 text-sm font-semibold rounded-lg transition-colors duration-200 text-cream/50 hover:text-cream/70';
+        nameField.classList.remove('hidden');
+        submitBtn.textContent = 'Create Account';
+      } else {
+        tabSignin.className = 'flex-1 py-2.5 text-sm font-semibold rounded-lg transition-colors duration-200 bg-amber-brand text-cream';
+        tabSignup.className = 'flex-1 py-2.5 text-sm font-semibold rounded-lg transition-colors duration-200 text-cream/50 hover:text-cream/70';
+        nameField.classList.add('hidden');
+        submitBtn.textContent = 'Sign In';
+      }
+    }
+
+    function attachAuthEvents() {
+      const form = document.getElementById('auth-form');
+      if (!form) return;
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const email = document.getElementById('auth-email').value.trim();
+        const password = document.getElementById('auth-password').value;
+        const name = document.getElementById('auth-name')?.value?.trim() || '';
+        const btn = document.getElementById('auth-submit');
+        btn.disabled = true;
+        btn.textContent = authMode === 'signin' ? 'Signing in...' : 'Creating account...';
+
+        try {
+          if (authMode === 'signup') {
+            const { data, error } = await sb.auth.signUp({
+              email, password,
+              options: { data: { display_name: name || email.split('@')[0] } }
+            });
+            if (error) throw error;
+            // Profile is auto-created by database trigger on signup
+            showToast('Welcome to Pact!', 'success');
+          } else {
+            const { error } = await sb.auth.signInWithPassword({ email, password });
+            if (error) throw error;
+            showToast('Welcome back!', 'success');
+          }
+        } catch (err) {
+          showToast(err.message || 'Authentication failed', 'error');
+          btn.disabled = false;
+          btn.textContent = authMode === 'signin' ? 'Sign In' : 'Create Account';
+        }
+      });
+    }
+
+    async function handleDemoSignIn() {
+      const { error } = await sb.auth.signInWithPassword({ email: 'demo@pact.app', password: 'demo123' });
+      if (error) showToast(error.message, 'error');
+    }
+
+    async function handleSignOut() {
+      await sb.auth.signOut();
+      state.user = null;
+      state.profile = null;
+      state.orgs = [];
+      navigate('/');
+      render();
+    }
+
+    // ---------- Dashboard ----------
+    async function renderDashboard() {
+      const app = document.getElementById('app');
+      app.innerHTML = renderShell(`
+        <div class="stagger">
+          <div class="flex items-center justify-between mb-6">
+            <h2 class="font-display text-2xl text-slate-brand" style="letter-spacing:-0.03em">Your Pacts</h2>
+            <span class="text-xs text-slate-brand/40 font-medium">${new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })}</span>
+          </div>
+          <div id="dashboard-content">
+            <div class="space-y-3">
+              <div class="skeleton h-28 rounded-2xl"></div>
+              <div class="skeleton h-28 rounded-2xl"></div>
+            </div>
+          </div>
+        </div>
+      `);
+
+      const data = await fetchDashboardData();
+      const content = document.getElementById('dashboard-content');
+      if (!content) return;
+
+      if (!data.orgs.length) {
+        content.innerHTML = `
+          <div class="text-center py-12">
+            <div class="inline-flex items-center justify-center w-16 h-16 rounded-2xl mb-4" style="background: rgba(212,146,11,0.08);">
+              <svg class="w-7 h-7 text-amber-brand" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"/></svg>
+            </div>
+            <h3 class="font-display text-lg text-slate-brand mb-2">No pacts yet</h3>
+            <p class="text-sm text-slate-brand/50 mb-6" style="line-height:1.7">Create your first pact or join one with an invite code.</p>
+          </div>
+        `;
+      } else {
+        const cards = data.orgs.map(org => {
+          const challenge = data.challenges.find(c => c.org_id === org.id);
+          const memberCount = data.memberCounts[org.id] || 0;
+          const streak = challenge ? calcStreak(data.checkIns, challenge.id, state.user.id) : 0;
+          const pool = challenge ? challenge.stake_amount * memberCount : 0;
+          const todayDone = challenge ? data.checkIns.some(c => c.challenge_id === challenge.id && c.user_id === state.user.id && c.check_date === todayStr() && c.completed) : false;
+
+          return `
+            <a href="#/pact/${org.id}" class="block rounded-2xl p-5 transition-transform duration-200 hover:scale-[1.01] active:scale-[0.99]" style="background: white; box-shadow: 0 2px 12px rgba(30,36,50,0.06), 0 1px 3px rgba(30,36,50,0.04), inset 0 1px 0 rgba(255,255,255,0.8);">
+              <div class="flex items-start justify-between mb-3">
+                <div class="flex-1 min-w-0">
+                  <h3 class="font-display text-lg text-slate-brand truncate" style="letter-spacing:-0.02em">${escapeHtml(org.name)}</h3>
+                  <p class="text-xs text-slate-brand/45 mt-0.5 truncate">${challenge ? escapeHtml(challenge.name) : 'No active challenge'}</p>
+                </div>
+                ${todayDone ? `
+                  <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-sage/10 text-sage">
+                    <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"/></svg>
+                    Done
+                  </span>
+                ` : `
+                  <span class="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-semibold" style="background: rgba(212,146,11,0.08); color: #D4920B;">
+                    Pending
+                  </span>
+                `}
+              </div>
+              <div class="flex items-center gap-4 text-xs text-slate-brand/50">
+                <span class="flex items-center gap-1">
+                  <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                  ${memberCount} members
+                </span>
+                <span class="flex items-center gap-1">
+                  <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M17.657 18.657A8 8 0 016.343 7.343S7 9 9 10c0-2 .5-5 2.986-7C14 5 16.09 5.777 17.656 7.343A7.975 7.975 0 0120 13a7.975 7.975 0 01-2.343 5.657z"/></svg>
+                  ${streak} day streak
+                </span>
+                <span class="flex items-center gap-1 ml-auto font-semibold text-amber-brand">
+                  $${pool} pool
+                </span>
+              </div>
+            </a>
+          `;
+        }).join('');
+
+        content.innerHTML = `
+          <div class="space-y-3 stagger">${cards}</div>
+        `;
+      }
+
+      // Action buttons
+      const actionsHtml = `
+        <div class="mt-6 grid grid-cols-2 gap-3" id="dashboard-actions">
+          <button onclick="navigate('/create')" class="py-3.5 rounded-xl text-sm font-bold text-cream transition-transform duration-200 hover:scale-[1.02] active:scale-[0.98]" style="background: linear-gradient(135deg, #F0C75E 0%, #D4920B 100%); box-shadow: 0 4px 16px rgba(212,146,11,0.25), 0 1px 3px rgba(0,0,0,0.08);">
+            + New Pact
+          </button>
+          <button onclick="showJoinModal()" class="py-3.5 rounded-xl text-sm font-bold text-slate-brand border-2 border-slate-brand/10 hover:border-amber-brand/30 hover:bg-amber-brand/5 active:bg-amber-brand/8 transition-colors duration-200">
+            Join Pact
+          </button>
+        </div>
+      `;
+      content.insertAdjacentHTML('afterend', actionsHtml);
+    }
+
+    // ---------- Join Modal ----------
+    function showJoinModal() {
+      const overlay = document.createElement('div');
+      overlay.id = 'join-modal';
+      overlay.className = 'fixed inset-0 z-[90] flex items-center justify-center p-4';
+      overlay.innerHTML = `
+        <div class="absolute inset-0 bg-slate-brand/50 backdrop-blur-sm" onclick="closeJoinModal()"></div>
+        <div class="relative w-full max-w-sm rounded-2xl p-6 page-enter" style="background: #FAF7F2; box-shadow: 0 24px 64px rgba(30,36,50,0.25), 0 4px 16px rgba(30,36,50,0.1);">
+          <h3 class="font-display text-xl text-slate-brand mb-1" style="letter-spacing:-0.02em">Join a Pact</h3>
+          <p class="text-sm text-slate-brand/50 mb-5">Enter the 8-character invite code shared by the pact creator.</p>
+          <form id="join-form">
+            <input id="join-code" type="text" maxlength="8" placeholder="e.g. RUNFAST1" required class="w-full px-4 py-3 rounded-xl text-center text-lg font-mono font-bold tracking-widest text-slate-brand placeholder-slate-brand/20 border-2 border-slate-brand/10 focus:border-amber-brand/50 focus:ring-0 outline-none transition-colors duration-200 bg-white uppercase">
+            <div class="flex gap-3 mt-5">
+              <button type="button" onclick="closeJoinModal()" class="flex-1 py-3 rounded-xl text-sm font-semibold text-slate-brand/50 hover:text-slate-brand hover:bg-slate-brand/5 active:bg-slate-brand/8 transition-colors duration-200">Cancel</button>
+              <button type="submit" class="flex-1 py-3 rounded-xl text-sm font-bold text-cream transition-transform duration-200 hover:scale-[1.02] active:scale-[0.98]" style="background: linear-gradient(135deg, #F0C75E 0%, #D4920B 100%); box-shadow: 0 2px 8px rgba(212,146,11,0.25);">Join</button>
+            </div>
+          </form>
+        </div>
+      `;
+      document.body.appendChild(overlay);
+
+      document.getElementById('join-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const code = document.getElementById('join-code').value.trim().toUpperCase();
+        if (!code) return;
+
+        try {
+          const { data: org, error } = await sb.from('orgs').select('*').eq('invite_code', code).single();
+          if (!org) throw new Error('Invalid invite code. Please check and try again.');
+
+          // Check if already a member
+          const { data: existing } = await sb.from('org_members').select('*').eq('org_id', org.id).eq('user_id', state.user.id);
+          if (existing && existing.length) {
+            showToast('You\'re already a member of this pact!', 'warning');
+            closeJoinModal();
+            return;
+          }
+
+          await sb.from('org_members').insert({ org_id: org.id, user_id: state.user.id, active: true });
+          showToast(`Joined "${org.name}" successfully!`, 'success');
+          closeJoinModal();
+          navigate('/pact/' + org.id);
+        } catch (err) {
+          showToast(err.message || 'Failed to join pact', 'error');
+        }
+      });
+    }
+
+    function closeJoinModal() {
+      document.getElementById('join-modal')?.remove();
+    }
+
+    // ---------- Create Pact ----------
+    function renderCreateForm() {
+      return `
+        <div class="stagger">
+          <div class="mb-6">
+            <a href="#/dashboard" class="inline-flex items-center gap-1 text-xs font-semibold text-slate-brand/40 hover:text-amber-brand transition-colors duration-200 mb-3">
+              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+              Back
+            </a>
+            <h2 class="font-display text-2xl text-slate-brand" style="letter-spacing:-0.03em">Create a New Pact</h2>
+            <p class="text-sm text-slate-brand/50 mt-1" style="line-height:1.7">Define the rules. Rally your crew.</p>
+          </div>
+
+          <form id="create-form" class="space-y-5">
+            <div>
+              <label class="block text-xs font-semibold text-slate-brand/60 uppercase tracking-wide mb-1.5">Pact Name</label>
+              <input id="c-name" type="text" placeholder="e.g. Morning Runners" required class="w-full px-4 py-3 rounded-xl text-sm text-slate-brand placeholder-slate-brand/25 border-2 border-slate-brand/8 focus:border-amber-brand/50 focus:ring-0 outline-none bg-white transition-colors duration-200" style="box-shadow: 0 1px 3px rgba(30,36,50,0.04);">
+            </div>
+
+            <div>
+              <label class="block text-xs font-semibold text-slate-brand/60 uppercase tracking-wide mb-1.5">Challenge Description</label>
+              <textarea id="c-desc" rows="2" placeholder="What's everyone committing to?" required class="w-full px-4 py-3 rounded-xl text-sm text-slate-brand placeholder-slate-brand/25 border-2 border-slate-brand/8 focus:border-amber-brand/50 focus:ring-0 outline-none bg-white resize-none transition-colors duration-200" style="box-shadow: 0 1px 3px rgba(30,36,50,0.04);"></textarea>
+            </div>
+
+            <div class="grid grid-cols-2 gap-4">
+              <div>
+                <label class="block text-xs font-semibold text-slate-brand/60 uppercase tracking-wide mb-1.5">Challenge Type</label>
+                <select id="c-type" class="w-full px-4 py-3 rounded-xl text-sm text-slate-brand border-2 border-slate-brand/8 focus:border-amber-brand/50 focus:ring-0 outline-none bg-white transition-colors duration-200" style="box-shadow: 0 1px 3px rgba(30,36,50,0.04);">
+                  <option value="do">Do something</option>
+                  <option value="avoid">Avoid something</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-brand/60 uppercase tracking-wide mb-1.5">Frequency</label>
+                <select id="c-freq" class="w-full px-4 py-3 rounded-xl text-sm text-slate-brand border-2 border-slate-brand/8 focus:border-amber-brand/50 focus:ring-0 outline-none bg-white transition-colors duration-200" style="box-shadow: 0 1px 3px rgba(30,36,50,0.04);">
+                  <option value="daily">Daily</option>
+                  <option value="weekly">Weekly</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-4">
+              <div>
+                <label class="block text-xs font-semibold text-slate-brand/60 uppercase tracking-wide mb-1.5">Stake Amount ($)</label>
+                <input id="c-stake" type="number" min="1" max="100" value="5" required class="w-full px-4 py-3 rounded-xl text-sm text-slate-brand border-2 border-slate-brand/8 focus:border-amber-brand/50 focus:ring-0 outline-none bg-white transition-colors duration-200" style="box-shadow: 0 1px 3px rgba(30,36,50,0.04);">
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-brand/60 uppercase tracking-wide mb-1.5">Grace Days/Week</label>
+                <select id="c-grace" class="w-full px-4 py-3 rounded-xl text-sm text-slate-brand border-2 border-slate-brand/8 focus:border-amber-brand/50 focus:ring-0 outline-none bg-white transition-colors duration-200" style="box-shadow: 0 1px 3px rgba(30,36,50,0.04);">
+                  <option value="0">0 (no mercy)</option>
+                  <option value="1" selected>1</option>
+                  <option value="2">2</option>
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-xs font-semibold text-slate-brand/60 uppercase tracking-wide mb-1.5">Start Date</label>
+              <input id="c-start" type="date" required class="w-full px-4 py-3 rounded-xl text-sm text-slate-brand border-2 border-slate-brand/8 focus:border-amber-brand/50 focus:ring-0 outline-none bg-white transition-colors duration-200" style="box-shadow: 0 1px 3px rgba(30,36,50,0.04);">
+            </div>
+
+            <!-- Preview Card -->
+            <div id="preview-card" class="rounded-2xl p-5 border-2 border-dashed border-amber-brand/20" style="background: rgba(212,146,11,0.03);">
+              <p class="text-xs font-semibold text-amber-brand uppercase tracking-wide mb-3">Preview</p>
+              <h4 id="preview-name" class="font-display text-lg text-slate-brand" style="letter-spacing:-0.02em">Pact Name</h4>
+              <p id="preview-desc" class="text-xs text-slate-brand/50 mt-1">Challenge description</p>
+              <div class="flex gap-4 mt-3 text-xs text-slate-brand/40">
+                <span id="preview-type">Do something</span>
+                <span>&middot;</span>
+                <span id="preview-freq">Daily</span>
+                <span>&middot;</span>
+                <span id="preview-stake">$5 stake</span>
+                <span>&middot;</span>
+                <span id="preview-grace">1 grace day</span>
+              </div>
+            </div>
+
+            <button type="submit" id="create-submit" class="w-full py-3.5 rounded-xl text-sm font-bold text-cream transition-transform duration-200 hover:scale-[1.02] active:scale-[0.98]" style="background: linear-gradient(135deg, #F0C75E 0%, #D4920B 100%); box-shadow: 0 4px 16px rgba(212,146,11,0.3), 0 1px 3px rgba(0,0,0,0.08);">
+              Create Pact
+            </button>
+          </form>
+        </div>
+      `;
+    }
+
+    function attachCreateEvents() {
+      // Set default start date
+      const startInput = document.getElementById('c-start');
+      if (startInput) startInput.value = todayStr();
+
+      // Live preview
+      ['c-name', 'c-desc', 'c-type', 'c-freq', 'c-stake', 'c-grace'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.addEventListener('input', updatePreview);
+      });
+
+      // Submit
+      const form = document.getElementById('create-form');
+      if (!form) return;
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const btn = document.getElementById('create-submit');
+        btn.disabled = true;
+        btn.textContent = 'Creating...';
+
+        try {
+          const orgName = document.getElementById('c-name').value.trim();
+          const desc = document.getElementById('c-desc').value.trim();
+          const inviteCode = generateInviteCode();
+
+          // Create org
+          const orgInsert = await sb.from('orgs').insert({
+            name: orgName,
+            description: desc,
+            invite_code: inviteCode,
+            created_by: state.user.id,
+          }).select().single();
+
+          const org = orgInsert.data;
+
+          // Create challenge
+          await sb.from('challenges').insert({
+            org_id: org.id,
+            name: orgName,
+            description: desc,
+            challenge_type: document.getElementById('c-type').value,
+            frequency: document.getElementById('c-freq').value,
+            stake_amount: parseFloat(document.getElementById('c-stake').value),
+            grace_period: parseInt(document.getElementById('c-grace').value),
+            start_date: document.getElementById('c-start').value,
+            active: true,
+          });
+
+          // Add creator as member
+          await sb.from('org_members').insert({
+            org_id: org.id,
+            user_id: state.user.id,
+            active: true,
+          });
+
+          showToast(`Pact created! Invite code: ${inviteCode}`, 'success');
+          navigate('/pact/' + org.id);
+        } catch (err) {
+          showToast(err.message || 'Failed to create pact', 'error');
+          btn.disabled = false;
+          btn.textContent = 'Create Pact';
+        }
+      });
+    }
+
+    function updatePreview() {
+      const name = document.getElementById('c-name')?.value || 'Pact Name';
+      const desc = document.getElementById('c-desc')?.value || 'Challenge description';
+      const type = document.getElementById('c-type')?.value === 'avoid' ? 'Avoid something' : 'Do something';
+      const freq = document.getElementById('c-freq')?.value === 'weekly' ? 'Weekly' : 'Daily';
+      const stake = document.getElementById('c-stake')?.value || '5';
+      const grace = document.getElementById('c-grace')?.value || '1';
+
+      const pn = document.getElementById('preview-name');
+      const pd = document.getElementById('preview-desc');
+      const pt = document.getElementById('preview-type');
+      const pf = document.getElementById('preview-freq');
+      const ps = document.getElementById('preview-stake');
+      const pg = document.getElementById('preview-grace');
+
+      if (pn) pn.textContent = name || 'Pact Name';
+      if (pd) pd.textContent = desc || 'Challenge description';
+      if (pt) pt.textContent = type;
+      if (pf) pf.textContent = freq;
+      if (ps) ps.textContent = '$' + stake + ' stake';
+      if (pg) pg.textContent = grace + ' grace day' + (grace !== '1' ? 's' : '');
+    }
+
+    // ---------- Pact View ----------
+    async function renderPactView(orgId) {
+      const app = document.getElementById('app');
+      app.innerHTML = renderShell(`
+        <div>
+          <a href="#/dashboard" class="inline-flex items-center gap-1 text-xs font-semibold text-slate-brand/40 hover:text-amber-brand transition-colors duration-200 mb-4">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+            Back
+          </a>
+          <div id="pact-content">
+            <div class="space-y-4">
+              <div class="skeleton h-32 rounded-2xl"></div>
+              <div class="skeleton h-20 rounded-2xl"></div>
+              <div class="skeleton h-20 rounded-2xl"></div>
+            </div>
+          </div>
+        </div>
+      `);
+
+      const data = await fetchOrgDetails(orgId);
+      const content = document.getElementById('pact-content');
+      if (!content || !data.org) return;
+
+      const { org, challenges, members, profiles, checkIns } = data;
+      const challenge = challenges[0]; // Primary challenge
+      if (!challenge) {
+        content.innerHTML = '<p class="text-center text-slate-brand/40 py-8">No active challenge in this pact.</p>';
+        return;
+      }
+
+      const pool = challenge.stake_amount * members.length;
+      const startDate = challenge.start_date;
+      const myStatus = getMemberStatus(checkIns, challenge.id, state.user.id, challenge.grace_period, startDate);
+      const graceUsed = getGraceUsed(checkIns, challenge.id, state.user.id, challenge.grace_period, startDate);
+      const actionText = challenge.challenge_type === 'avoid' ? 'I stayed clean' : 'I did it';
+
+      // Build member list
+      const memberHtml = members.map(m => {
+        const profile = profiles.find(p => p.id === m.user_id);
+        const name = profile?.display_name || profile?.email?.split('@')[0] || 'Unknown';
+        const isMe = m.user_id === state.user.id;
+        const status = getMemberStatus(checkIns, challenge.id, m.user_id, challenge.grace_period, startDate);
+        const streak = calcStreak(checkIns, challenge.id, m.user_id);
+
+        // Last 14 days dot grid
+        const dots = [];
+        for (let i = 13; i >= 0; i--) {
+          const dateStr = daysAgo(i);
+          // Days before challenge start are "future" (not applicable)
+          if (dateStr < startDate) {
+            dots.push('dot-future');
+            continue;
+          }
+          const ci = checkIns.find(c => c.challenge_id === challenge.id && c.user_id === m.user_id && c.check_date === dateStr);
+          if (i === 0 && (!ci || !ci.completed)) {
+            dots.push('dot-pending');
+          } else if (ci && ci.completed) {
+            dots.push('dot-complete');
+          } else if (ci && !ci.completed) {
+            dots.push('dot-missed');
+          } else {
+            dots.push('dot-pending');
+          }
+        }
+
+        const statusIcon = status === 'done'
+          ? '<span class="w-6 h-6 rounded-full bg-sage/15 flex items-center justify-center"><svg class="w-4 h-4 text-sage" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"/></svg></span>'
+          : status === 'exceeded'
+          ? '<span class="w-6 h-6 rounded-full bg-coral/15 flex items-center justify-center"><svg class="w-4 h-4 text-coral" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg></span>'
+          : '<span class="w-6 h-6 rounded-full bg-slate-brand/5 flex items-center justify-center"><span class="w-2 h-2 rounded-full bg-slate-brand/20"></span></span>';
+
+        return `
+          <div class="flex items-center gap-3 py-3 ${isMe ? '' : 'border-t border-slate-brand/5'}">
+            ${statusIcon}
+            <div class="flex-1 min-w-0">
+              <div class="flex items-center gap-2">
+                <span class="text-sm font-semibold text-slate-brand truncate">${escapeHtml(name)}${isMe ? ' (you)' : ''}</span>
+                ${streak > 0 ? `<span class="text-xs font-semibold text-amber-brand">${streak}d</span>` : ''}
+              </div>
+              <div class="flex gap-0.5 mt-1.5">
+                ${dots.map(d => `<span class="w-2 h-2 rounded-full ${d}"></span>`).join('')}
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      content.innerHTML = `
+        <div class="stagger">
+          <!-- Header Card -->
+          <div class="rounded-2xl p-5 mb-4" style="background: linear-gradient(135deg, #1E2432 0%, #2A3142 100%); box-shadow: 0 8px 32px rgba(30,36,50,0.2), 0 2px 8px rgba(30,36,50,0.1);">
+            <div class="flex items-start justify-between mb-3">
+              <div>
+                <h2 class="font-display text-xl text-cream font-semibold" style="letter-spacing:-0.02em">${escapeHtml(org.name)}</h2>
+                <p class="text-xs text-cream/45 mt-1" style="line-height:1.7">${escapeHtml(challenge.description)}</p>
+              </div>
+              <button onclick="showInviteCode('${org.invite_code}')" class="p-2 rounded-lg text-cream/40 hover:text-cream hover:bg-cream/5 active:bg-cream/10 transition-colors duration-200" title="Share invite code">
+                <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z"/></svg>
+              </button>
+            </div>
+            <div class="flex items-center gap-4 text-xs text-cream/40">
+              <span class="flex items-center gap-1">
+                <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                $${pool} pool
+              </span>
+              <span>${challenge.frequency === 'daily' ? 'Daily' : 'Weekly'}</span>
+              <span>${challenge.challenge_type === 'do' ? 'Do something' : 'Avoid something'}</span>
+            </div>
+          </div>
+
+          <!-- Check-In Button -->
+          ${myStatus === 'done' ? `
+            <div class="rounded-2xl p-5 text-center mb-4" style="background: rgba(91,140,90,0.06); border: 2px solid rgba(91,140,90,0.15);">
+              <div class="inline-flex items-center justify-center w-12 h-12 rounded-full bg-sage/15 mb-3">
+                <svg class="w-6 h-6 text-sage" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"/></svg>
+              </div>
+              <p class="text-sm font-semibold text-sage">You're checked in for today!</p>
+              <p class="text-xs text-sage/60 mt-1">Keep the streak alive.</p>
+            </div>
+          ` : `
+            <div class="rounded-2xl p-5 text-center mb-4" style="background: white; box-shadow: 0 2px 12px rgba(30,36,50,0.06), 0 1px 3px rgba(30,36,50,0.04);">
+              <button id="checkin-btn" onclick="handleCheckIn('${challenge.id}', '${orgId}')" class="relative w-full py-4 rounded-xl text-base font-bold text-cream transition-transform duration-200 hover:scale-[1.02] active:scale-[0.98] overflow-hidden" style="background: linear-gradient(135deg, #7BAF7A 0%, #5B8C5A 100%); box-shadow: 0 4px 16px rgba(91,140,90,0.3), 0 1px 3px rgba(0,0,0,0.08);">
+                <span id="checkin-text">${actionText}</span>
+                <span id="checkin-ring" class="absolute inset-0 rounded-xl border-4 border-sage opacity-0 pointer-events-none"></span>
+              </button>
+              ${challenge.grace_period > 0 ? `
+                <p class="text-xs text-slate-brand/40 mt-3">
+                  Grace: <span class="${graceUsed >= challenge.grace_period ? 'text-coral font-semibold' : 'text-amber-brand font-semibold'}">${graceUsed} of ${challenge.grace_period}</span> used this week
+                </p>
+              ` : ''}
+            </div>
+          `}
+
+          <!-- Members -->
+          <div class="rounded-2xl p-5" style="background: white; box-shadow: 0 2px 12px rgba(30,36,50,0.06), 0 1px 3px rgba(30,36,50,0.04);">
+            <div class="flex items-center justify-between mb-2">
+              <h3 class="font-display text-base text-slate-brand" style="letter-spacing:-0.02em">Members</h3>
+              <span class="text-xs text-slate-brand/35">${members.length} people</span>
+            </div>
+            ${memberHtml}
+          </div>
+        </div>
+      `;
+    }
+
+    async function handleCheckIn(challengeId, orgId) {
+      const btn = document.getElementById('checkin-btn');
+      const text = document.getElementById('checkin-text');
+      const ring = document.getElementById('checkin-ring');
+      if (!btn) return;
+
+      btn.disabled = true;
+      text.textContent = 'Checking in...';
+
+      try {
+        await sb.from('check_ins').upsert({
+          challenge_id: challengeId,
+          user_id: state.user.id,
+          check_date: todayStr(),
+          completed: true,
+          created_at: new Date().toISOString(),
+        }, { onConflict: 'challenge_id,user_id,check_date' });
+
+        // Celebration animation
+        btn.classList.add('check-celebrate');
+        ring.classList.add('check-ring');
+        text.textContent = 'Done!';
+        btn.style.background = 'linear-gradient(135deg, #5B8C5A 0%, #3E6A3D 100%)';
+
+        showToast('Checked in! Keep it going!', 'success');
+
+        // Refresh after a brief celebration
+        setTimeout(() => renderPactView(orgId), 800);
+      } catch (err) {
+        showToast(err.message || 'Failed to check in', 'error');
+        btn.disabled = false;
+        text.textContent = 'Try again';
+      }
+    }
+
+    function showInviteCode(code) {
+      const overlay = document.createElement('div');
+      overlay.id = 'invite-modal';
+      overlay.className = 'fixed inset-0 z-[90] flex items-center justify-center p-4';
+      overlay.innerHTML = `
+        <div class="absolute inset-0 bg-slate-brand/50 backdrop-blur-sm" onclick="closeInviteModal()"></div>
+        <div class="relative w-full max-w-sm rounded-2xl p-6 text-center page-enter" style="background: #FAF7F2; box-shadow: 0 24px 64px rgba(30,36,50,0.25), 0 4px 16px rgba(30,36,50,0.1);">
+          <h3 class="font-display text-xl text-slate-brand mb-2" style="letter-spacing:-0.02em">Invite Code</h3>
+          <p class="text-sm text-slate-brand/50 mb-5">Share this code with others to join this pact.</p>
+          <div class="px-4 py-4 rounded-xl bg-white border-2 border-amber-brand/15 mb-5" style="box-shadow: 0 1px 3px rgba(30,36,50,0.04);">
+            <span class="text-2xl font-mono font-bold tracking-[0.2em] text-slate-brand">${code}</span>
+          </div>
+          <div class="flex gap-3">
+            <button onclick="closeInviteModal()" class="flex-1 py-3 rounded-xl text-sm font-semibold text-slate-brand/50 hover:text-slate-brand hover:bg-slate-brand/5 active:bg-slate-brand/8 transition-colors duration-200">Close</button>
+            <button onclick="copyInviteCode('${code}')" class="flex-1 py-3 rounded-xl text-sm font-bold text-cream transition-transform duration-200 hover:scale-[1.02] active:scale-[0.98]" style="background: linear-gradient(135deg, #F0C75E 0%, #D4920B 100%); box-shadow: 0 2px 8px rgba(212,146,11,0.25);">Copy Code</button>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(overlay);
+    }
+
+    function closeInviteModal() {
+      document.getElementById('invite-modal')?.remove();
+    }
+
+    function copyInviteCode(code) {
+      navigator.clipboard.writeText(code).then(() => {
+        showToast('Copied to clipboard!', 'success');
+        closeInviteModal();
+      }).catch(() => {
+        showToast('Failed to copy', 'error');
+      });
+    }
+
+    // ---------- Profile ----------
+    async function renderProfile() {
+      const app = document.getElementById('app');
+      app.innerHTML = renderShell(`
+        <div class="stagger">
+          <h2 class="font-display text-2xl text-slate-brand mb-6" style="letter-spacing:-0.03em">Your Stats</h2>
+          <div id="profile-content">
+            <div class="space-y-4">
+              <div class="skeleton h-24 rounded-2xl"></div>
+              <div class="skeleton h-48 rounded-2xl"></div>
+              <div class="skeleton h-32 rounded-2xl"></div>
+            </div>
+          </div>
+        </div>
+      `);
+
+      const data = await fetchProfileStats();
+      const content = document.getElementById('profile-content');
+      if (!content) return;
+
+      const { orgs, challenges, checkIns, memberCounts } = data;
+
+      // Calculate stats
+      let longestStreak = 0;
+      let totalStake = 0;
+      const pactStreaks = [];
+
+      challenges.forEach(ch => {
+        const streak = calcStreak(checkIns, ch.id, state.user.id);
+        const org = orgs.find(o => o.id === ch.org_id);
+        pactStreaks.push({ name: org?.name || ch.name, streak });
+        longestStreak = Math.max(longestStreak, streak);
+        totalStake += ch.stake_amount;
+      });
+
+      const completedCheckins = checkIns.filter(c => c.completed).length;
+      const totalCheckins = checkIns.length;
+      const completionRate = totalCheckins > 0 ? Math.round((completedCheckins / totalCheckins) * 100) : 0;
+
+      // Calendar heatmap data (last 90 days)
+      const heatmapData = {};
+      for (let i = 0; i < 90; i++) {
+        const ds = daysAgo(i);
+        const dayCheckins = checkIns.filter(c => c.check_date === ds);
+        const completed = dayCheckins.filter(c => c.completed).length;
+        const total = dayCheckins.length;
+        heatmapData[ds] = { completed, total };
+      }
+
+      // Build heatmap grid (13 weeks x 7 days)
+      let heatmapHtml = '';
+      const dayLabels = ['M', '', 'W', '', 'F', '', ''];
+      // Start from 90 days ago on the most recent Monday
+      const startDate = new Date();
+      startDate.setDate(startDate.getDate() - 90);
+      // Align to Monday
+      while (startDate.getDay() !== 1) startDate.setDate(startDate.getDate() + 1);
+
+      const weeks = [];
+      const d = new Date(startDate);
+      while (d <= new Date()) {
+        const weekDay = d.getDay() === 0 ? 6 : d.getDay() - 1; // Mon=0
+        const weekIdx = Math.floor((d - startDate) / (7 * 86400000));
+        if (!weeks[weekIdx]) weeks[weekIdx] = [];
+        const ds = d.toISOString().split('T')[0];
+        const entry = heatmapData[ds];
+        let level = 0;
+        if (entry && entry.total > 0) {
+          const ratio = entry.completed / entry.total;
+          if (ratio >= 0.8) level = 3;
+          else if (ratio >= 0.5) level = 2;
+          else if (ratio > 0) level = 1;
+        }
+        weeks[weekIdx][weekDay] = { date: ds, level };
+        d.setDate(d.getDate() + 1);
+      }
+
+      const levelColors = ['bg-slate-brand/5', 'bg-amber-brand/20', 'bg-amber-brand/40', 'bg-sage'];
+
+      heatmapHtml = '<div class="flex gap-0.5">';
+      weeks.forEach(week => {
+        heatmapHtml += '<div class="flex flex-col gap-0.5">';
+        for (let day = 0; day < 7; day++) {
+          const cell = week?.[day];
+          const color = cell ? levelColors[cell.level] : 'bg-transparent';
+          heatmapHtml += `<span class="heat-cell w-2.5 h-2.5 rounded-sm ${color}" title="${cell?.date || ''}"></span>`;
+        }
+        heatmapHtml += '</div>';
+      });
+      heatmapHtml += '</div>';
+
+      content.innerHTML = `
+        <div class="stagger">
+          <!-- User Info -->
+          <div class="rounded-2xl p-5 mb-4 flex items-center gap-4" style="background: white; box-shadow: 0 2px 12px rgba(30,36,50,0.06), 0 1px 3px rgba(30,36,50,0.04);">
+            <div class="w-12 h-12 rounded-full flex items-center justify-center font-display text-lg font-semibold text-cream" style="background: linear-gradient(135deg, #D4920B 0%, #9A6A08 100%);">
+              ${(state.user.user_metadata?.display_name || state.user.email || '?')[0].toUpperCase()}
+            </div>
+            <div>
+              <h3 class="text-base font-semibold text-slate-brand">${escapeHtml(state.user.user_metadata?.display_name || state.user.email?.split('@')[0] || 'User')}</h3>
+              <p class="text-xs text-slate-brand/40">${escapeHtml(state.user.email || '')}</p>
+            </div>
+          </div>
+
+          <!-- Stats Grid -->
+          <div class="grid grid-cols-3 gap-3 mb-4">
+            <div class="rounded-xl p-4 text-center" style="background: white; box-shadow: 0 2px 12px rgba(30,36,50,0.06), 0 1px 3px rgba(30,36,50,0.04);">
+              <p class="font-display text-2xl text-amber-brand font-semibold">${longestStreak}</p>
+              <p class="text-xs text-slate-brand/40 mt-0.5">Best streak</p>
+            </div>
+            <div class="rounded-xl p-4 text-center" style="background: white; box-shadow: 0 2px 12px rgba(30,36,50,0.06), 0 1px 3px rgba(30,36,50,0.04);">
+              <p class="font-display text-2xl text-sage font-semibold">${completionRate}%</p>
+              <p class="text-xs text-slate-brand/40 mt-0.5">Completion</p>
+            </div>
+            <div class="rounded-xl p-4 text-center" style="background: white; box-shadow: 0 2px 12px rgba(30,36,50,0.06), 0 1px 3px rgba(30,36,50,0.04);">
+              <p class="font-display text-2xl text-coral font-semibold">$${totalStake}</p>
+              <p class="text-xs text-slate-brand/40 mt-0.5">At stake</p>
+            </div>
+          </div>
+
+          <!-- Heatmap -->
+          <div class="rounded-2xl p-5 mb-4" style="background: white; box-shadow: 0 2px 12px rgba(30,36,50,0.06), 0 1px 3px rgba(30,36,50,0.04);">
+            <h3 class="font-display text-base text-slate-brand mb-4" style="letter-spacing:-0.02em">Activity</h3>
+            <div class="overflow-x-auto">
+              ${heatmapHtml}
+            </div>
+            <div class="flex items-center gap-2 mt-3 text-xs text-slate-brand/30">
+              <span>Less</span>
+              ${levelColors.map(c => `<span class="w-2.5 h-2.5 rounded-sm ${c}"></span>`).join('')}
+              <span>More</span>
+            </div>
+          </div>
+
+          <!-- Per-Pact Streaks -->
+          <div class="rounded-2xl p-5" style="background: white; box-shadow: 0 2px 12px rgba(30,36,50,0.06), 0 1px 3px rgba(30,36,50,0.04);">
+            <h3 class="font-display text-base text-slate-brand mb-3" style="letter-spacing:-0.02em">Current Streaks</h3>
+            ${pactStreaks.length ? pactStreaks.map(ps => `
+              <div class="flex items-center justify-between py-2.5 border-t border-slate-brand/5 first:border-0">
+                <span class="text-sm text-slate-brand">${escapeHtml(ps.name)}</span>
+                <span class="text-sm font-semibold ${ps.streak > 0 ? 'text-sage' : 'text-slate-brand/30'}">
+                  ${ps.streak > 0 ? ps.streak + ' days' : 'No streak'}
+                </span>
+              </div>
+            `).join('') : '<p class="text-sm text-slate-brand/40 py-2">No active pacts yet.</p>'}
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // INIT
+    // =========================================================================
+    async function init() {
+      state.loading = true;
+      render();
+
+      await initSupabase();
+
+      // Listen for auth changes
+      sb.auth.onAuthStateChange((event, session) => {
+        if (event === 'SIGNED_IN' && session?.user) {
+          state.user = session.user;
+          state.loading = false;
+          const route = getRoute();
+          if (route.path === '/') navigate('/dashboard');
+          else render();
+        } else if (event === 'SIGNED_OUT') {
+          state.user = null;
+          state.loading = false;
+          navigate('/');
+          render();
+        }
+      });
+
+      // Check existing session
+      const { data: { user } } = await sb.auth.getUser();
+      if (user) {
+        state.user = user;
+        state.loading = false;
+        const route = getRoute();
+        if (route.path === '/') navigate('/dashboard');
+        else render();
+      } else {
+        state.loading = false;
+        render();
+      }
+    }
+
+    init();
+  </script>
+</body>
+</html>

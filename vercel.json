@@ -1,0 +1,14 @@
+{
+  "builds": [
+    {
+      "src": "serve.mjs",
+      "use": "@vercel/node"
+    }
+  ],
+  "routes": [
+    {
+      "src": "/(.*)",
+      "dest": "serve.mjs"
+    }
+  ]
+}
