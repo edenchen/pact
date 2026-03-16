@@ -879,7 +879,8 @@
         `;
       }
 
-      // Action buttons
+      // Action buttons — remove old ones first to prevent duplicates
+      document.getElementById('dashboard-actions')?.remove();
       const actionsHtml = `
         <div class="mt-6 grid grid-cols-2 gap-3" id="dashboard-actions">
           <button onclick="navigate('/create-group')" class="py-3.5 rounded-xl text-sm font-bold text-cream transition-transform duration-200 hover:scale-[1.02] active:scale-[0.98]" style="background: linear-gradient(135deg, #F0C75E 0%, #D4920B 100%); box-shadow: 0 4px 16px rgba(212,146,11,0.25), 0 1px 3px rgba(0,0,0,0.08);">
