@@ -362,8 +362,12 @@
     // =========================================================================
     function getRoute() {
       const hash = window.location.hash.slice(1) || '/';
+      const joinMatch = hash.match(/^\/join\/(.+)$/);
+      if (joinMatch) return { path: '/join/:code', params: { code: joinMatch[1] } };
       const addPactMatch = hash.match(/^\/add-pact\/(.+)$/);
       if (addPactMatch) return { path: '/add-pact/:id', params: { id: addPactMatch[1] } };
+      const settlementMatch = hash.match(/^\/settlement\/(.+)$/);
+      if (settlementMatch) return { path: '/settlement/:id', params: { id: settlementMatch[1] } };
       const pactMatch = hash.match(/^\/pact\/(.+)$/);
       if (pactMatch) return { path: '/pact/:id', params: { id: pactMatch[1] } };
       return { path: hash, params: {} };
@@ -597,6 +601,13 @@
         case '/add-pact/:id':
           app.innerHTML = renderShell(renderAddPactForm(state.routeParams.id));
           attachAddPactEvents(state.routeParams.id);
+          break;
+        case '/join/:code':
+          navigate('/dashboard');
+          setTimeout(() => showJoinModal(state.routeParams.code), 300);
+          break;
+        case '/settlement/:id':
+          renderSettlement(state.routeParams.id);
           break;
         case '/profile':
           renderProfile();
@@ -883,7 +894,7 @@
     }
 
     // ---------- Join Modal ----------
-    function showJoinModal() {
+    function showJoinModal(prefillCode) {
       const overlay = document.createElement('div');
       overlay.id = 'join-modal';
       overlay.className = 'fixed inset-0 z-[90] flex items-center justify-center p-4';
@@ -902,6 +913,11 @@
         </div>
       `;
       document.body.appendChild(overlay);
+
+      // Pre-fill code if provided (from invite link)
+      if (prefillCode) {
+        document.getElementById('join-code').value = prefillCode.toUpperCase();
+      }
 
       document.getElementById('join-form').addEventListener('submit', async (e) => {
         e.preventDefault();
@@ -1248,9 +1264,14 @@
             </div>
           ` : pactCards}
 
-          <button onclick="navigate('/add-pact/${orgId}')" class="w-full py-3 rounded-xl text-sm font-semibold text-amber-brand border-2 border-dashed border-amber-brand/20 hover:border-amber-brand/40 hover:bg-amber-brand/5 active:bg-amber-brand/8 transition-colors duration-200 mt-2">
-            + Add Pact
-          </button>
+          <div class="flex gap-3 mt-2">
+            <button onclick="navigate('/add-pact/${orgId}')" class="flex-1 py-3 rounded-xl text-sm font-semibold text-amber-brand border-2 border-dashed border-amber-brand/20 hover:border-amber-brand/40 hover:bg-amber-brand/5 active:bg-amber-brand/8 transition-colors duration-200">
+              + Add Pact
+            </button>
+            <button onclick="navigate('/settlement/${orgId}')" class="flex-1 py-3 rounded-xl text-sm font-semibold text-slate-brand/50 border-2 border-slate-brand/8 hover:border-slate-brand/20 hover:bg-slate-brand/5 active:bg-slate-brand/8 transition-colors duration-200">
+              Settlement
+            </button>
+          </div>
         </div>
       `;
     }
@@ -1286,20 +1307,27 @@
     }
 
     function showInviteCode(code) {
+      const baseUrl = window.location.origin + window.location.pathname;
+      const inviteLink = baseUrl + '#/join/' + code;
       const overlay = document.createElement('div');
       overlay.id = 'invite-modal';
       overlay.className = 'fixed inset-0 z-[90] flex items-center justify-center p-4';
       overlay.innerHTML = `
         <div class="absolute inset-0 bg-slate-brand/50 backdrop-blur-sm" onclick="closeInviteModal()"></div>
         <div class="relative w-full max-w-sm rounded-2xl p-6 text-center page-enter" style="background: #FAF7F2; box-shadow: 0 24px 64px rgba(30,36,50,0.25), 0 4px 16px rgba(30,36,50,0.1);">
-          <h3 class="font-display text-xl text-slate-brand mb-2" style="letter-spacing:-0.02em">Invite Code</h3>
-          <p class="text-sm text-slate-brand/50 mb-5">Share this code with others to join this pact.</p>
-          <div class="px-4 py-4 rounded-xl bg-white border-2 border-amber-brand/15 mb-5" style="box-shadow: 0 1px 3px rgba(30,36,50,0.04);">
-            <span class="text-2xl font-mono font-bold tracking-[0.2em] text-slate-brand">${code}</span>
+          <h3 class="font-display text-xl text-slate-brand mb-2" style="letter-spacing:-0.02em">Invite People</h3>
+          <p class="text-sm text-slate-brand/50 mb-5">Share this link to invite others to your group.</p>
+          <div class="px-4 py-3 rounded-xl bg-white border-2 border-amber-brand/15 mb-2 text-left" style="box-shadow: 0 1px 3px rgba(30,36,50,0.04);">
+            <p class="text-[10px] font-semibold text-slate-brand/35 uppercase tracking-wide mb-1">Invite Link</p>
+            <p class="text-sm font-mono text-slate-brand break-all" style="line-height:1.5">${escapeHtml(inviteLink)}</p>
+          </div>
+          <div class="px-4 py-3 rounded-xl bg-white border-2 border-slate-brand/5 mb-5" style="box-shadow: 0 1px 3px rgba(30,36,50,0.04);">
+            <p class="text-[10px] font-semibold text-slate-brand/35 uppercase tracking-wide mb-1">Or enter code manually</p>
+            <span class="text-xl font-mono font-bold tracking-[0.2em] text-slate-brand">${code}</span>
           </div>
           <div class="flex gap-3">
             <button onclick="closeInviteModal()" class="flex-1 py-3 rounded-xl text-sm font-semibold text-slate-brand/50 hover:text-slate-brand hover:bg-slate-brand/5 active:bg-slate-brand/8 transition-colors duration-200">Close</button>
-            <button onclick="copyInviteCode('${code}')" class="flex-1 py-3 rounded-xl text-sm font-bold text-cream transition-transform duration-200 hover:scale-[1.02] active:scale-[0.98]" style="background: linear-gradient(135deg, #F0C75E 0%, #D4920B 100%); box-shadow: 0 2px 8px rgba(212,146,11,0.25);">Copy Code</button>
+            <button onclick="copyInviteLink('${code}')" class="flex-1 py-3 rounded-xl text-sm font-bold text-cream transition-transform duration-200 hover:scale-[1.02] active:scale-[0.98]" style="background: linear-gradient(135deg, #F0C75E 0%, #D4920B 100%); box-shadow: 0 2px 8px rgba(212,146,11,0.25);">Copy Link</button>
           </div>
         </div>
       `;
@@ -1310,13 +1338,211 @@
       document.getElementById('invite-modal')?.remove();
     }
 
-    function copyInviteCode(code) {
-      navigator.clipboard.writeText(code).then(() => {
-        showToast('Copied to clipboard!', 'success');
+    function copyInviteLink(code) {
+      const baseUrl = window.location.origin + window.location.pathname;
+      const inviteLink = baseUrl + '#/join/' + code;
+      navigator.clipboard.writeText(inviteLink).then(() => {
+        showToast('Invite link copied!', 'success');
         closeInviteModal();
       }).catch(() => {
-        showToast('Failed to copy', 'error');
+        // Fallback: copy just the code
+        navigator.clipboard.writeText(code).then(() => {
+          showToast('Code copied!', 'success');
+          closeInviteModal();
+        }).catch(() => showToast('Failed to copy', 'error'));
       });
+    }
+
+    // ---------- Settlement ----------
+    async function renderSettlement(orgId) {
+      const app = document.getElementById('app');
+      app.innerHTML = renderShell(`
+        <div>
+          <a href="#/pact/${orgId}" class="inline-flex items-center gap-1 text-xs font-semibold text-slate-brand/40 hover:text-amber-brand transition-colors duration-200 mb-4">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+            Back to Group
+          </a>
+          <div id="settlement-content">
+            <div class="space-y-3">
+              <div class="skeleton h-20 rounded-2xl"></div>
+              <div class="skeleton h-40 rounded-2xl"></div>
+            </div>
+          </div>
+        </div>
+      `);
+
+      // Fetch all data for this org
+      const data = await fetchOrgDetails(orgId);
+      const content = document.getElementById('settlement-content');
+      if (!content || !data.org) return;
+
+      const { org, challenges, members, profiles, checkIns } = data;
+
+      // Determine the month to calculate settlement for
+      const now = new Date();
+      const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().split('T')[0];
+      const monthEnd = todayStr();
+      const monthName = now.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+
+      // Fetch ALL check-ins for this month (not just 14 days)
+      const challengeIds = challenges.map(c => c.id);
+      let monthCheckIns = [];
+      if (challengeIds.length) {
+        const { data: cis } = await sb.from('check_ins').select('*')
+          .in('challenge_id', challengeIds)
+          .gte('check_date', monthStart)
+          .lte('check_date', monthEnd);
+        monthCheckIns = cis || [];
+      }
+
+      // Calculate violations per person per pact
+      // A violation = a day where check-in was missed AND it exceeded their grace period for that week
+      const violations = {}; // { oderId: { pactId: count } }
+      members.forEach(m => { violations[m.user_id] = {}; });
+
+      challenges.forEach(challenge => {
+        const startDate = challenge.start_date;
+        if (startDate > monthEnd) return; // Challenge hasn't started yet
+
+        const effectiveStart = startDate > monthStart ? startDate : monthStart;
+        const d = new Date(effectiveStart + 'T00:00:00');
+        const end = new Date(monthEnd + 'T00:00:00');
+
+        // Track grace per week per user
+        const weeklyMisses = {}; // { oderId: { weekKey: missCount } }
+        members.forEach(m => { weeklyMisses[m.user_id] = {}; });
+
+        while (d <= end) {
+          const ds = d.toISOString().split('T')[0];
+          const weekKey = getWeekStart(ds);
+
+          // Don't count today as a violation yet
+          if (ds === todayStr()) { d.setDate(d.getDate() + 1); continue; }
+
+          members.forEach(m => {
+            const ci = monthCheckIns.find(c => c.challenge_id === challenge.id && c.user_id === m.user_id && c.check_date === ds);
+            if (!ci || !ci.completed) {
+              if (!weeklyMisses[m.user_id][weekKey]) weeklyMisses[m.user_id][weekKey] = 0;
+              weeklyMisses[m.user_id][weekKey]++;
+            }
+          });
+
+          d.setDate(d.getDate() + 1);
+        }
+
+        // Convert weekly misses to violations (misses beyond grace period)
+        members.forEach(m => {
+          let totalViolations = 0;
+          Object.values(weeklyMisses[m.user_id]).forEach(misses => {
+            const excess = Math.max(0, misses - challenge.grace_period);
+            totalViolations += excess;
+          });
+          violations[m.user_id][challenge.id] = totalViolations;
+        });
+      });
+
+      // Calculate who owes whom
+      // For each pact, each violation costs stake_amount per OTHER member
+      const debts = {}; // { fromId: { toId: amount } }
+      members.forEach(m => { debts[m.user_id] = {}; members.forEach(m2 => { if (m.user_id !== m2.user_id) debts[m.user_id][m2.user_id] = 0; }); });
+
+      challenges.forEach(challenge => {
+        members.forEach(violator => {
+          const vCount = violations[violator.user_id][challenge.id] || 0;
+          if (vCount > 0) {
+            members.forEach(recipient => {
+              if (recipient.user_id !== violator.user_id) {
+                debts[violator.user_id][recipient.user_id] += vCount * challenge.stake_amount;
+              }
+            });
+          }
+        });
+      });
+
+      // Net out debts (A owes B $10, B owes A $3 → A owes B $7)
+      const netDebts = []; // { from, to, amount }
+      const processed = new Set();
+      members.forEach(a => {
+        members.forEach(b => {
+          if (a.user_id === b.user_id) return;
+          const key = [a.user_id, b.user_id].sort().join('-');
+          if (processed.has(key)) return;
+          processed.add(key);
+
+          const aOwesB = debts[a.user_id]?.[b.user_id] || 0;
+          const bOwesA = debts[b.user_id]?.[a.user_id] || 0;
+          const net = aOwesB - bOwesA;
+          if (net > 0) netDebts.push({ from: a.user_id, to: b.user_id, amount: net });
+          else if (net < 0) netDebts.push({ from: b.user_id, to: a.user_id, amount: -net });
+        });
+      });
+
+      const getName = (uid) => {
+        const p = profiles.find(pr => pr.id === uid);
+        return p?.display_name || p?.email?.split('@')[0] || 'Unknown';
+      };
+
+      // Build violation summary per person
+      const summaryRows = members.map(m => {
+        const name = getName(m.user_id);
+        const isMe = m.user_id === state.user.id;
+        const totalViolations = Object.values(violations[m.user_id]).reduce((a, b) => a + b, 0);
+        const totalOwed = Object.values(debts[m.user_id]).reduce((a, b) => a + b, 0);
+
+        const pactBreakdown = challenges.map(ch => {
+          const v = violations[m.user_id][ch.id] || 0;
+          return v > 0 ? `<span class="text-coral">${v} in ${escapeHtml(ch.name)}</span>` : null;
+        }).filter(Boolean).join(', ');
+
+        return `
+          <div class="flex items-center justify-between py-3 ${isMe ? '' : 'border-t border-slate-brand/5'}">
+            <div>
+              <span class="text-sm font-semibold text-slate-brand">${escapeHtml(name)}${isMe ? ' (you)' : ''}</span>
+              ${pactBreakdown ? `<p class="text-[10px] text-slate-brand/40 mt-0.5">${pactBreakdown}</p>` : `<p class="text-[10px] text-sage mt-0.5">Clean record this month</p>`}
+            </div>
+            <div class="text-right">
+              ${totalViolations > 0 ? `
+                <span class="text-sm font-bold text-coral">$${totalOwed}</span>
+                <p class="text-[10px] text-slate-brand/35">${totalViolations} violation${totalViolations !== 1 ? 's' : ''}</p>
+              ` : `
+                <span class="text-xs font-semibold text-sage">All good</span>
+              `}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      // Build net payment instructions
+      const paymentHtml = netDebts.length ? netDebts.map(d => `
+        <div class="flex items-center justify-between py-2.5 border-t border-slate-brand/5">
+          <div class="flex items-center gap-2">
+            <span class="text-sm text-slate-brand font-medium">${escapeHtml(getName(d.from))}</span>
+            <svg class="w-4 h-4 text-slate-brand/30" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>
+            <span class="text-sm text-slate-brand font-medium">${escapeHtml(getName(d.to))}</span>
+          </div>
+          <span class="text-sm font-bold text-amber-brand">$${d.amount.toFixed(0)}</span>
+        </div>
+      `).join('') : '<p class="text-sm text-sage text-center py-4">No payments needed — everyone kept their pacts!</p>';
+
+      content.innerHTML = `
+        <div class="stagger">
+          <h2 class="font-display text-2xl text-slate-brand mb-1" style="letter-spacing:-0.03em">Settlement</h2>
+          <p class="text-sm text-slate-brand/50 mb-6">${monthName} — ${escapeHtml(org.name)}</p>
+
+          <!-- Summary -->
+          <div class="rounded-2xl p-5 mb-4" style="background: white; box-shadow: 0 2px 12px rgba(30,36,50,0.06), 0 1px 3px rgba(30,36,50,0.04);">
+            <h3 class="font-display text-base text-slate-brand mb-2" style="letter-spacing:-0.02em">Member Summary</h3>
+            ${summaryRows}
+          </div>
+
+          <!-- Who pays whom -->
+          <div class="rounded-2xl p-5" style="background: white; box-shadow: 0 2px 12px rgba(30,36,50,0.06), 0 1px 3px rgba(30,36,50,0.04);">
+            <h3 class="font-display text-base text-slate-brand mb-2" style="letter-spacing:-0.02em">Who Pays Whom</h3>
+            <p class="text-[10px] text-slate-brand/35 mb-3">Net amounts after canceling out mutual debts</p>
+            ${paymentHtml}
+          </div>
+        </div>
+      `;
     }
 
     // ---------- Profile ----------
