@@ -362,6 +362,8 @@
     // =========================================================================
     function getRoute() {
       const hash = window.location.hash.slice(1) || '/';
+      const addPactMatch = hash.match(/^\/add-pact\/(.+)$/);
+      if (addPactMatch) return { path: '/add-pact/:id', params: { id: addPactMatch[1] } };
       const pactMatch = hash.match(/^\/pact\/(.+)$/);
       if (pactMatch) return { path: '/pact/:id', params: { id: pactMatch[1] } };
       return { path: hash, params: {} };
@@ -588,9 +590,13 @@
         case '/dashboard':
           renderDashboard();
           break;
-        case '/create':
-          app.innerHTML = renderShell(renderCreateForm());
-          attachCreateEvents();
+        case '/create-group':
+          app.innerHTML = renderShell(renderCreateGroupForm());
+          attachCreateGroupEvents();
+          break;
+        case '/add-pact/:id':
+          app.innerHTML = renderShell(renderAddPactForm(state.routeParams.id));
+          attachAddPactEvents(state.routeParams.id);
           break;
         case '/profile':
           renderProfile();
@@ -808,35 +814,40 @@
             <div class="inline-flex items-center justify-center w-16 h-16 rounded-2xl mb-4" style="background: rgba(212,146,11,0.08);">
               <svg class="w-7 h-7 text-amber-brand" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"/></svg>
             </div>
-            <h3 class="font-display text-lg text-slate-brand mb-2">No pacts yet</h3>
-            <p class="text-sm text-slate-brand/50 mb-6" style="line-height:1.7">Create your first pact or join one with an invite code.</p>
+            <h3 class="font-display text-lg text-slate-brand mb-2">No groups yet</h3>
+            <p class="text-sm text-slate-brand/50 mb-6" style="line-height:1.7">Create a group or join one with an invite code, then add pacts.</p>
           </div>
         `;
       } else {
         const cards = data.orgs.map(org => {
-          const challenge = data.challenges.find(c => c.org_id === org.id);
+          const orgChallenges = data.challenges.filter(c => c.org_id === org.id);
           const memberCount = data.memberCounts[org.id] || 0;
-          const streak = challenge ? calcStreak(data.checkIns, challenge.id, state.user.id) : 0;
-          const pool = challenge ? challenge.stake_amount * memberCount : 0;
-          const todayDone = challenge ? data.checkIns.some(c => c.challenge_id === challenge.id && c.user_id === state.user.id && c.check_date === todayStr() && c.completed) : false;
+          const pactCount = orgChallenges.length;
+          // Check if all pacts are done for today
+          const allDone = orgChallenges.length > 0 && orgChallenges.every(ch =>
+            data.checkIns.some(c => c.challenge_id === ch.id && c.user_id === state.user.id && c.check_date === todayStr() && c.completed)
+          );
+          const anyPending = orgChallenges.some(ch =>
+            !data.checkIns.some(c => c.challenge_id === ch.id && c.user_id === state.user.id && c.check_date === todayStr() && c.completed)
+          );
 
           return `
             <a href="#/pact/${org.id}" class="block rounded-2xl p-5 transition-transform duration-200 hover:scale-[1.01] active:scale-[0.99]" style="background: white; box-shadow: 0 2px 12px rgba(30,36,50,0.06), 0 1px 3px rgba(30,36,50,0.04), inset 0 1px 0 rgba(255,255,255,0.8);">
               <div class="flex items-start justify-between mb-3">
                 <div class="flex-1 min-w-0">
                   <h3 class="font-display text-lg text-slate-brand truncate" style="letter-spacing:-0.02em">${escapeHtml(org.name)}</h3>
-                  <p class="text-xs text-slate-brand/45 mt-0.5 truncate">${challenge ? escapeHtml(challenge.name) : 'No active challenge'}</p>
+                  <p class="text-xs text-slate-brand/45 mt-0.5 truncate">${pactCount} pact${pactCount !== 1 ? 's' : ''} active</p>
                 </div>
-                ${todayDone ? `
+                ${allDone ? `
                   <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-sage/10 text-sage">
                     <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"/></svg>
-                    Done
+                    All Done
                   </span>
-                ` : `
+                ` : anyPending ? `
                   <span class="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-semibold" style="background: rgba(212,146,11,0.08); color: #D4920B;">
                     Pending
                   </span>
-                `}
+                ` : ''}
               </div>
               <div class="flex items-center gap-4 text-xs text-slate-brand/50">
                 <span class="flex items-center gap-1">
@@ -844,11 +855,8 @@
                   ${memberCount} members
                 </span>
                 <span class="flex items-center gap-1">
-                  <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M17.657 18.657A8 8 0 016.343 7.343S7 9 9 10c0-2 .5-5 2.986-7C14 5 16.09 5.777 17.656 7.343A7.975 7.975 0 0120 13a7.975 7.975 0 01-2.343 5.657z"/></svg>
-                  ${streak} day streak
-                </span>
-                <span class="flex items-center gap-1 ml-auto font-semibold text-amber-brand">
-                  $${pool} pool
+                  <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                  ${pactCount} pact${pactCount !== 1 ? 's' : ''}
                 </span>
               </div>
             </a>
@@ -863,11 +871,11 @@
       // Action buttons
       const actionsHtml = `
         <div class="mt-6 grid grid-cols-2 gap-3" id="dashboard-actions">
-          <button onclick="navigate('/create')" class="py-3.5 rounded-xl text-sm font-bold text-cream transition-transform duration-200 hover:scale-[1.02] active:scale-[0.98]" style="background: linear-gradient(135deg, #F0C75E 0%, #D4920B 100%); box-shadow: 0 4px 16px rgba(212,146,11,0.25), 0 1px 3px rgba(0,0,0,0.08);">
-            + New Pact
+          <button onclick="navigate('/create-group')" class="py-3.5 rounded-xl text-sm font-bold text-cream transition-transform duration-200 hover:scale-[1.02] active:scale-[0.98]" style="background: linear-gradient(135deg, #F0C75E 0%, #D4920B 100%); box-shadow: 0 4px 16px rgba(212,146,11,0.25), 0 1px 3px rgba(0,0,0,0.08);">
+            + New Group
           </button>
           <button onclick="showJoinModal()" class="py-3.5 rounded-xl text-sm font-bold text-slate-brand border-2 border-slate-brand/10 hover:border-amber-brand/30 hover:bg-amber-brand/5 active:bg-amber-brand/8 transition-colors duration-200">
-            Join Pact
+            Join Group
           </button>
         </div>
       `;
@@ -882,8 +890,8 @@
       overlay.innerHTML = `
         <div class="absolute inset-0 bg-slate-brand/50 backdrop-blur-sm" onclick="closeJoinModal()"></div>
         <div class="relative w-full max-w-sm rounded-2xl p-6 page-enter" style="background: #FAF7F2; box-shadow: 0 24px 64px rgba(30,36,50,0.25), 0 4px 16px rgba(30,36,50,0.1);">
-          <h3 class="font-display text-xl text-slate-brand mb-1" style="letter-spacing:-0.02em">Join a Pact</h3>
-          <p class="text-sm text-slate-brand/50 mb-5">Enter the 8-character invite code shared by the pact creator.</p>
+          <h3 class="font-display text-xl text-slate-brand mb-1" style="letter-spacing:-0.02em">Join a Group</h3>
+          <p class="text-sm text-slate-brand/50 mb-5">Enter the 8-character invite code shared by the group creator.</p>
           <form id="join-form">
             <input id="join-code" type="text" maxlength="8" placeholder="e.g. RUNFAST1" required class="w-full px-4 py-3 rounded-xl text-center text-lg font-mono font-bold tracking-widest text-slate-brand placeholder-slate-brand/20 border-2 border-slate-brand/10 focus:border-amber-brand/50 focus:ring-0 outline-none transition-colors duration-200 bg-white uppercase">
             <div class="flex gap-3 mt-5">
@@ -907,7 +915,7 @@
           // Check if already a member
           const { data: existing } = await sb.from('org_members').select('*').eq('org_id', org.id).eq('user_id', state.user.id);
           if (existing && existing.length) {
-            showToast('You\'re already a member of this pact!', 'warning');
+            showToast('You\'re already a member of this group!', 'warning');
             closeJoinModal();
             return;
           }
@@ -926,8 +934,8 @@
       document.getElementById('join-modal')?.remove();
     }
 
-    // ---------- Create Pact ----------
-    function renderCreateForm() {
+    // ---------- Create Group ----------
+    function renderCreateGroupForm() {
       return `
         <div class="stagger">
           <div class="mb-6">
@@ -935,24 +943,89 @@
               <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
               Back
             </a>
-            <h2 class="font-display text-2xl text-slate-brand" style="letter-spacing:-0.03em">Create a New Pact</h2>
-            <p class="text-sm text-slate-brand/50 mt-1" style="line-height:1.7">Define the rules. Rally your crew.</p>
+            <h2 class="font-display text-2xl text-slate-brand" style="letter-spacing:-0.03em">Create a Group</h2>
+            <p class="text-sm text-slate-brand/50 mt-1" style="line-height:1.7">Start a group, then add pacts for the group to follow.</p>
           </div>
 
-          <form id="create-form" class="space-y-5">
+          <form id="create-group-form" class="space-y-5">
             <div>
-              <label class="block text-xs font-semibold text-slate-brand/60 uppercase tracking-wide mb-1.5">Pact Name</label>
-              <input id="c-name" type="text" placeholder="e.g. Morning Runners" required class="w-full px-4 py-3 rounded-xl text-sm text-slate-brand placeholder-slate-brand/25 border-2 border-slate-brand/8 focus:border-amber-brand/50 focus:ring-0 outline-none bg-white transition-colors duration-200" style="box-shadow: 0 1px 3px rgba(30,36,50,0.04);">
+              <label class="block text-xs font-semibold text-slate-brand/60 uppercase tracking-wide mb-1.5">Group Name</label>
+              <input id="cg-name" type="text" placeholder="e.g. Men's Accountability Group" required class="w-full px-4 py-3 rounded-xl text-sm text-slate-brand placeholder-slate-brand/25 border-2 border-slate-brand/8 focus:border-amber-brand/50 focus:ring-0 outline-none bg-white transition-colors duration-200" style="box-shadow: 0 1px 3px rgba(30,36,50,0.04);">
             </div>
 
             <div>
-              <label class="block text-xs font-semibold text-slate-brand/60 uppercase tracking-wide mb-1.5">Challenge Description</label>
+              <label class="block text-xs font-semibold text-slate-brand/60 uppercase tracking-wide mb-1.5">Description <span class="text-slate-brand/30">(optional)</span></label>
+              <textarea id="cg-desc" rows="2" placeholder="What's this group about?" class="w-full px-4 py-3 rounded-xl text-sm text-slate-brand placeholder-slate-brand/25 border-2 border-slate-brand/8 focus:border-amber-brand/50 focus:ring-0 outline-none bg-white resize-none transition-colors duration-200" style="box-shadow: 0 1px 3px rgba(30,36,50,0.04);"></textarea>
+            </div>
+
+            <button type="submit" id="create-group-submit" class="w-full py-3.5 rounded-xl text-sm font-bold text-cream transition-transform duration-200 hover:scale-[1.02] active:scale-[0.98]" style="background: linear-gradient(135deg, #F0C75E 0%, #D4920B 100%); box-shadow: 0 4px 16px rgba(212,146,11,0.3), 0 1px 3px rgba(0,0,0,0.08);">
+              Create Group
+            </button>
+          </form>
+        </div>
+      `;
+    }
+
+    function attachCreateGroupEvents() {
+      const form = document.getElementById('create-group-form');
+      if (!form) return;
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const btn = document.getElementById('create-group-submit');
+        btn.disabled = true;
+        btn.textContent = 'Creating...';
+
+        try {
+          const name = document.getElementById('cg-name').value.trim();
+          const desc = document.getElementById('cg-desc').value.trim();
+          const inviteCode = generateInviteCode();
+
+          const { data: org, error } = await sb.from('orgs').insert({
+            name, description: desc || null,
+            invite_code: inviteCode,
+            created_by: state.user.id,
+          }).select().single();
+          if (error) throw error;
+
+          await sb.from('org_members').insert({ org_id: org.id, user_id: state.user.id, active: true });
+
+          showToast(`Group created! Invite code: ${inviteCode}`, 'success');
+          navigate('/pact/' + org.id);
+        } catch (err) {
+          showToast(err.message || 'Failed to create group', 'error');
+          btn.disabled = false;
+          btn.textContent = 'Create Group';
+        }
+      });
+    }
+
+    // ---------- Add Pact to Group ----------
+    function renderAddPactForm(orgId) {
+      return `
+        <div class="stagger">
+          <div class="mb-6">
+            <a href="#/pact/${orgId}" class="inline-flex items-center gap-1 text-xs font-semibold text-slate-brand/40 hover:text-amber-brand transition-colors duration-200 mb-3">
+              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+              Back
+            </a>
+            <h2 class="font-display text-2xl text-slate-brand" style="letter-spacing:-0.03em">Add a Pact</h2>
+            <p class="text-sm text-slate-brand/50 mt-1" style="line-height:1.7">Define a new challenge for your group.</p>
+          </div>
+
+          <form id="add-pact-form" class="space-y-5">
+            <div>
+              <label class="block text-xs font-semibold text-slate-brand/60 uppercase tracking-wide mb-1.5">Pact Name</label>
+              <input id="c-name" type="text" placeholder="e.g. Morning Runs" required class="w-full px-4 py-3 rounded-xl text-sm text-slate-brand placeholder-slate-brand/25 border-2 border-slate-brand/8 focus:border-amber-brand/50 focus:ring-0 outline-none bg-white transition-colors duration-200" style="box-shadow: 0 1px 3px rgba(30,36,50,0.04);">
+            </div>
+
+            <div>
+              <label class="block text-xs font-semibold text-slate-brand/60 uppercase tracking-wide mb-1.5">Description</label>
               <textarea id="c-desc" rows="2" placeholder="What's everyone committing to?" required class="w-full px-4 py-3 rounded-xl text-sm text-slate-brand placeholder-slate-brand/25 border-2 border-slate-brand/8 focus:border-amber-brand/50 focus:ring-0 outline-none bg-white resize-none transition-colors duration-200" style="box-shadow: 0 1px 3px rgba(30,36,50,0.04);"></textarea>
             </div>
 
             <div class="grid grid-cols-2 gap-4">
               <div>
-                <label class="block text-xs font-semibold text-slate-brand/60 uppercase tracking-wide mb-1.5">Challenge Type</label>
+                <label class="block text-xs font-semibold text-slate-brand/60 uppercase tracking-wide mb-1.5">Type</label>
                 <select id="c-type" class="w-full px-4 py-3 rounded-xl text-sm text-slate-brand border-2 border-slate-brand/8 focus:border-amber-brand/50 focus:ring-0 outline-none bg-white transition-colors duration-200" style="box-shadow: 0 1px 3px rgba(30,36,50,0.04);">
                   <option value="do">Do something</option>
                   <option value="avoid">Avoid something</option>
@@ -969,7 +1042,7 @@
 
             <div class="grid grid-cols-2 gap-4">
               <div>
-                <label class="block text-xs font-semibold text-slate-brand/60 uppercase tracking-wide mb-1.5">Stake Amount ($)</label>
+                <label class="block text-xs font-semibold text-slate-brand/60 uppercase tracking-wide mb-1.5">Penalty / Person ($)</label>
                 <input id="c-stake" type="number" min="1" max="100" value="5" required class="w-full px-4 py-3 rounded-xl text-sm text-slate-brand border-2 border-slate-brand/8 focus:border-amber-brand/50 focus:ring-0 outline-none bg-white transition-colors duration-200" style="box-shadow: 0 1px 3px rgba(30,36,50,0.04);">
               </div>
               <div>
@@ -987,70 +1060,31 @@
               <input id="c-start" type="date" required class="w-full px-4 py-3 rounded-xl text-sm text-slate-brand border-2 border-slate-brand/8 focus:border-amber-brand/50 focus:ring-0 outline-none bg-white transition-colors duration-200" style="box-shadow: 0 1px 3px rgba(30,36,50,0.04);">
             </div>
 
-            <!-- Preview Card -->
-            <div id="preview-card" class="rounded-2xl p-5 border-2 border-dashed border-amber-brand/20" style="background: rgba(212,146,11,0.03);">
-              <p class="text-xs font-semibold text-amber-brand uppercase tracking-wide mb-3">Preview</p>
-              <h4 id="preview-name" class="font-display text-lg text-slate-brand" style="letter-spacing:-0.02em">Pact Name</h4>
-              <p id="preview-desc" class="text-xs text-slate-brand/50 mt-1">Challenge description</p>
-              <div class="flex gap-4 mt-3 text-xs text-slate-brand/40">
-                <span id="preview-type">Do something</span>
-                <span>&middot;</span>
-                <span id="preview-freq">Daily</span>
-                <span>&middot;</span>
-                <span id="preview-stake">$5 stake</span>
-                <span>&middot;</span>
-                <span id="preview-grace">1 grace day</span>
-              </div>
-            </div>
-
-            <button type="submit" id="create-submit" class="w-full py-3.5 rounded-xl text-sm font-bold text-cream transition-transform duration-200 hover:scale-[1.02] active:scale-[0.98]" style="background: linear-gradient(135deg, #F0C75E 0%, #D4920B 100%); box-shadow: 0 4px 16px rgba(212,146,11,0.3), 0 1px 3px rgba(0,0,0,0.08);">
-              Create Pact
+            <button type="submit" id="add-pact-submit" class="w-full py-3.5 rounded-xl text-sm font-bold text-cream transition-transform duration-200 hover:scale-[1.02] active:scale-[0.98]" style="background: linear-gradient(135deg, #F0C75E 0%, #D4920B 100%); box-shadow: 0 4px 16px rgba(212,146,11,0.3), 0 1px 3px rgba(0,0,0,0.08);">
+              Add Pact
             </button>
           </form>
         </div>
       `;
     }
 
-    function attachCreateEvents() {
-      // Set default start date
+    function attachAddPactEvents(orgId) {
       const startInput = document.getElementById('c-start');
       if (startInput) startInput.value = todayStr();
 
-      // Live preview
-      ['c-name', 'c-desc', 'c-type', 'c-freq', 'c-stake', 'c-grace'].forEach(id => {
-        const el = document.getElementById(id);
-        if (el) el.addEventListener('input', updatePreview);
-      });
-
-      // Submit
-      const form = document.getElementById('create-form');
+      const form = document.getElementById('add-pact-form');
       if (!form) return;
       form.addEventListener('submit', async (e) => {
         e.preventDefault();
-        const btn = document.getElementById('create-submit');
+        const btn = document.getElementById('add-pact-submit');
         btn.disabled = true;
-        btn.textContent = 'Creating...';
+        btn.textContent = 'Adding...';
 
         try {
-          const orgName = document.getElementById('c-name').value.trim();
-          const desc = document.getElementById('c-desc').value.trim();
-          const inviteCode = generateInviteCode();
-
-          // Create org
-          const orgInsert = await sb.from('orgs').insert({
-            name: orgName,
-            description: desc,
-            invite_code: inviteCode,
-            created_by: state.user.id,
-          }).select().single();
-
-          const org = orgInsert.data;
-
-          // Create challenge
           await sb.from('challenges').insert({
-            org_id: org.id,
-            name: orgName,
-            description: desc,
+            org_id: orgId,
+            name: document.getElementById('c-name').value.trim(),
+            description: document.getElementById('c-desc').value.trim(),
             challenge_type: document.getElementById('c-type').value,
             frequency: document.getElementById('c-freq').value,
             stake_amount: parseFloat(document.getElementById('c-stake').value),
@@ -1059,47 +1093,60 @@
             active: true,
           });
 
-          // Add creator as member
-          await sb.from('org_members').insert({
-            org_id: org.id,
-            user_id: state.user.id,
-            active: true,
-          });
-
-          showToast(`Pact created! Invite code: ${inviteCode}`, 'success');
-          navigate('/pact/' + org.id);
+          showToast('Pact added!', 'success');
+          navigate('/pact/' + orgId);
         } catch (err) {
-          showToast(err.message || 'Failed to create pact', 'error');
+          showToast(err.message || 'Failed to add pact', 'error');
           btn.disabled = false;
-          btn.textContent = 'Create Pact';
+          btn.textContent = 'Add Pact';
         }
       });
     }
 
-    function updatePreview() {
-      const name = document.getElementById('c-name')?.value || 'Pact Name';
-      const desc = document.getElementById('c-desc')?.value || 'Challenge description';
-      const type = document.getElementById('c-type')?.value === 'avoid' ? 'Avoid something' : 'Do something';
-      const freq = document.getElementById('c-freq')?.value === 'weekly' ? 'Weekly' : 'Daily';
-      const stake = document.getElementById('c-stake')?.value || '5';
-      const grace = document.getElementById('c-grace')?.value || '1';
+    // ---------- Org/Pact View ----------
+    function buildMemberHtml(members, profiles, checkIns, challenge) {
+      const startDate = challenge.start_date;
+      return members.map(m => {
+        const profile = profiles.find(p => p.id === m.user_id);
+        const name = profile?.display_name || profile?.email?.split('@')[0] || 'Unknown';
+        const isMe = m.user_id === state.user.id;
+        const status = getMemberStatus(checkIns, challenge.id, m.user_id, challenge.grace_period, startDate);
+        const streak = calcStreak(checkIns, challenge.id, m.user_id);
 
-      const pn = document.getElementById('preview-name');
-      const pd = document.getElementById('preview-desc');
-      const pt = document.getElementById('preview-type');
-      const pf = document.getElementById('preview-freq');
-      const ps = document.getElementById('preview-stake');
-      const pg = document.getElementById('preview-grace');
+        const dots = [];
+        for (let i = 13; i >= 0; i--) {
+          const dateStr = daysAgo(i);
+          if (dateStr < startDate) { dots.push('dot-future'); continue; }
+          const ci = checkIns.find(c => c.challenge_id === challenge.id && c.user_id === m.user_id && c.check_date === dateStr);
+          if (i === 0 && (!ci || !ci.completed)) dots.push('dot-pending');
+          else if (ci && ci.completed) dots.push('dot-complete');
+          else if (ci && !ci.completed) dots.push('dot-missed');
+          else dots.push('dot-pending');
+        }
 
-      if (pn) pn.textContent = name || 'Pact Name';
-      if (pd) pd.textContent = desc || 'Challenge description';
-      if (pt) pt.textContent = type;
-      if (pf) pf.textContent = freq;
-      if (ps) ps.textContent = '$' + stake + ' stake';
-      if (pg) pg.textContent = grace + ' grace day' + (grace !== '1' ? 's' : '');
+        const statusIcon = status === 'done'
+          ? '<span class="w-5 h-5 rounded-full bg-sage/15 flex items-center justify-center flex-shrink-0"><svg class="w-3.5 h-3.5 text-sage" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"/></svg></span>'
+          : status === 'exceeded'
+          ? '<span class="w-5 h-5 rounded-full bg-coral/15 flex items-center justify-center flex-shrink-0"><svg class="w-3.5 h-3.5 text-coral" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg></span>'
+          : '<span class="w-5 h-5 rounded-full bg-slate-brand/5 flex items-center justify-center flex-shrink-0"><span class="w-1.5 h-1.5 rounded-full bg-slate-brand/20"></span></span>';
+
+        return `
+          <div class="flex items-center gap-2.5 py-2 ${isMe ? '' : 'border-t border-slate-brand/5'}">
+            ${statusIcon}
+            <div class="flex-1 min-w-0">
+              <div class="flex items-center gap-2">
+                <span class="text-xs font-semibold text-slate-brand truncate">${escapeHtml(name)}${isMe ? ' (you)' : ''}</span>
+                ${streak > 0 ? `<span class="text-[10px] font-semibold text-amber-brand">${streak}d</span>` : ''}
+              </div>
+              <div class="flex gap-0.5 mt-1">
+                ${dots.map(d => `<span class="w-1.5 h-1.5 rounded-full ${d}"></span>`).join('')}
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
     }
 
-    // ---------- Pact View ----------
     async function renderPactView(orgId) {
       const app = document.getElementById('app');
       app.innerHTML = renderShell(`
@@ -1110,9 +1157,8 @@
           </a>
           <div id="pact-content">
             <div class="space-y-4">
+              <div class="skeleton h-24 rounded-2xl"></div>
               <div class="skeleton h-32 rounded-2xl"></div>
-              <div class="skeleton h-20 rounded-2xl"></div>
-              <div class="skeleton h-20 rounded-2xl"></div>
             </div>
           </div>
         </div>
@@ -1123,64 +1169,54 @@
       if (!content || !data.org) return;
 
       const { org, challenges, members, profiles, checkIns } = data;
-      const challenge = challenges[0]; // Primary challenge
-      if (!challenge) {
-        content.innerHTML = '<p class="text-center text-slate-brand/40 py-8">No active challenge in this pact.</p>';
-        return;
-      }
+      const isCreator = org.created_by === state.user.id;
 
-      const pool = challenge.stake_amount * members.length;
-      const startDate = challenge.start_date;
-      const myStatus = getMemberStatus(checkIns, challenge.id, state.user.id, challenge.grace_period, startDate);
-      const graceUsed = getGraceUsed(checkIns, challenge.id, state.user.id, challenge.grace_period, startDate);
-      const actionText = challenge.challenge_type === 'avoid' ? 'I stayed clean' : 'I did it';
-
-      // Build member list
-      const memberHtml = members.map(m => {
-        const profile = profiles.find(p => p.id === m.user_id);
-        const name = profile?.display_name || profile?.email?.split('@')[0] || 'Unknown';
-        const isMe = m.user_id === state.user.id;
-        const status = getMemberStatus(checkIns, challenge.id, m.user_id, challenge.grace_period, startDate);
-        const streak = calcStreak(checkIns, challenge.id, m.user_id);
-
-        // Last 14 days dot grid
-        const dots = [];
-        for (let i = 13; i >= 0; i--) {
-          const dateStr = daysAgo(i);
-          // Days before challenge start are "future" (not applicable)
-          if (dateStr < startDate) {
-            dots.push('dot-future');
-            continue;
-          }
-          const ci = checkIns.find(c => c.challenge_id === challenge.id && c.user_id === m.user_id && c.check_date === dateStr);
-          if (i === 0 && (!ci || !ci.completed)) {
-            dots.push('dot-pending');
-          } else if (ci && ci.completed) {
-            dots.push('dot-complete');
-          } else if (ci && !ci.completed) {
-            dots.push('dot-missed');
-          } else {
-            dots.push('dot-pending');
-          }
-        }
-
-        const statusIcon = status === 'done'
-          ? '<span class="w-6 h-6 rounded-full bg-sage/15 flex items-center justify-center"><svg class="w-4 h-4 text-sage" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"/></svg></span>'
-          : status === 'exceeded'
-          ? '<span class="w-6 h-6 rounded-full bg-coral/15 flex items-center justify-center"><svg class="w-4 h-4 text-coral" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg></span>'
-          : '<span class="w-6 h-6 rounded-full bg-slate-brand/5 flex items-center justify-center"><span class="w-2 h-2 rounded-full bg-slate-brand/20"></span></span>';
+      // Build a card for each challenge/pact
+      const pactCards = challenges.map(challenge => {
+        const startDate = challenge.start_date;
+        const myStatus = getMemberStatus(checkIns, challenge.id, state.user.id, challenge.grace_period, startDate);
+        const graceUsed = getGraceUsed(checkIns, challenge.id, state.user.id, challenge.grace_period, startDate);
+        const actionText = challenge.challenge_type === 'avoid' ? 'I stayed clean' : 'I did it';
+        const penalty = challenge.stake_amount;
+        const memberList = buildMemberHtml(members, profiles, checkIns, challenge);
 
         return `
-          <div class="flex items-center gap-3 py-3 ${isMe ? '' : 'border-t border-slate-brand/5'}">
-            ${statusIcon}
-            <div class="flex-1 min-w-0">
-              <div class="flex items-center gap-2">
-                <span class="text-sm font-semibold text-slate-brand truncate">${escapeHtml(name)}${isMe ? ' (you)' : ''}</span>
-                ${streak > 0 ? `<span class="text-xs font-semibold text-amber-brand">${streak}d</span>` : ''}
+          <!-- Pact: ${escapeHtml(challenge.name)} -->
+          <div class="rounded-2xl overflow-hidden mb-4" style="background: white; box-shadow: 0 2px 12px rgba(30,36,50,0.06), 0 1px 3px rgba(30,36,50,0.04);">
+            <div class="px-5 pt-5 pb-3">
+              <div class="flex items-start justify-between mb-1">
+                <h3 class="font-display text-base text-slate-brand" style="letter-spacing:-0.02em">${escapeHtml(challenge.name)}</h3>
+                <div class="flex items-center gap-2 text-[10px] text-slate-brand/40 flex-shrink-0">
+                  <span>${challenge.frequency === 'daily' ? 'Daily' : 'Weekly'}</span>
+                  <span>&middot;</span>
+                  <span class="text-coral font-semibold">$${penalty}/person</span>
+                </div>
               </div>
-              <div class="flex gap-0.5 mt-1.5">
-                ${dots.map(d => `<span class="w-2 h-2 rounded-full ${d}"></span>`).join('')}
-              </div>
+              <p class="text-xs text-slate-brand/45" style="line-height:1.6">${escapeHtml(challenge.description)}</p>
+            </div>
+
+            <!-- Check-in -->
+            <div class="px-5 pb-3">
+              ${myStatus === 'done' ? `
+                <div class="flex items-center gap-2 py-2.5 px-4 rounded-xl" style="background: rgba(91,140,90,0.06); border: 1px solid rgba(91,140,90,0.15);">
+                  <svg class="w-4 h-4 text-sage flex-shrink-0" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"/></svg>
+                  <span class="text-xs font-semibold text-sage">Checked in today</span>
+                </div>
+              ` : `
+                <button onclick="handleCheckIn('${challenge.id}', '${orgId}')" class="checkin-btn w-full py-3 rounded-xl text-sm font-bold text-cream transition-transform duration-200 hover:scale-[1.01] active:scale-[0.98]" style="background: linear-gradient(135deg, #7BAF7A 0%, #5B8C5A 100%); box-shadow: 0 4px 16px rgba(91,140,90,0.3), 0 1px 3px rgba(0,0,0,0.08);">
+                  ${actionText}
+                </button>
+                ${challenge.grace_period > 0 ? `
+                  <p class="text-[10px] text-slate-brand/35 mt-2 text-center">
+                    Grace: <span class="${graceUsed >= challenge.grace_period ? 'text-coral font-semibold' : 'text-amber-brand font-semibold'}">${graceUsed} of ${challenge.grace_period}</span> used this week
+                  </p>
+                ` : ''}
+              `}
+            </div>
+
+            <!-- Member status for this pact -->
+            <div class="px-5 pb-4 pt-1 border-t border-slate-brand/5">
+              ${memberList}
             </div>
           </div>
         `;
@@ -1188,70 +1224,44 @@
 
       content.innerHTML = `
         <div class="stagger">
-          <!-- Header Card -->
+          <!-- Group Header -->
           <div class="rounded-2xl p-5 mb-4" style="background: linear-gradient(135deg, #1E2432 0%, #2A3142 100%); box-shadow: 0 8px 32px rgba(30,36,50,0.2), 0 2px 8px rgba(30,36,50,0.1);">
-            <div class="flex items-start justify-between mb-3">
+            <div class="flex items-start justify-between mb-2">
               <div>
                 <h2 class="font-display text-xl text-cream font-semibold" style="letter-spacing:-0.02em">${escapeHtml(org.name)}</h2>
-                <p class="text-xs text-cream/45 mt-1" style="line-height:1.7">${escapeHtml(challenge.description)}</p>
+                ${org.description ? `<p class="text-xs text-cream/45 mt-1" style="line-height:1.7">${escapeHtml(org.description)}</p>` : ''}
               </div>
               <button onclick="showInviteCode('${org.invite_code}')" class="p-2 rounded-lg text-cream/40 hover:text-cream hover:bg-cream/5 active:bg-cream/10 transition-colors duration-200" title="Share invite code">
                 <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z"/></svg>
               </button>
             </div>
-            <div class="flex items-center gap-4 text-xs text-cream/40">
-              <span class="flex items-center gap-1">
-                <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                $${pool} pool
-              </span>
-              <span>${challenge.frequency === 'daily' ? 'Daily' : 'Weekly'}</span>
-              <span>${challenge.challenge_type === 'do' ? 'Do something' : 'Avoid something'}</span>
+            <div class="flex items-center gap-3 text-xs text-cream/40">
+              <span>${members.length} member${members.length !== 1 ? 's' : ''}</span>
+              <span>&middot;</span>
+              <span>${challenges.length} pact${challenges.length !== 1 ? 's' : ''}</span>
             </div>
           </div>
 
-          <!-- Check-In Button -->
-          ${myStatus === 'done' ? `
-            <div class="rounded-2xl p-5 text-center mb-4" style="background: rgba(91,140,90,0.06); border: 2px solid rgba(91,140,90,0.15);">
-              <div class="inline-flex items-center justify-center w-12 h-12 rounded-full bg-sage/15 mb-3">
-                <svg class="w-6 h-6 text-sage" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"/></svg>
-              </div>
-              <p class="text-sm font-semibold text-sage">You're checked in for today!</p>
-              <p class="text-xs text-sage/60 mt-1">Keep the streak alive.</p>
+          ${challenges.length === 0 ? `
+            <div class="text-center py-8">
+              <p class="text-sm text-slate-brand/40 mb-4">No pacts yet in this group.</p>
             </div>
-          ` : `
-            <div class="rounded-2xl p-5 text-center mb-4" style="background: white; box-shadow: 0 2px 12px rgba(30,36,50,0.06), 0 1px 3px rgba(30,36,50,0.04);">
-              <button id="checkin-btn" onclick="handleCheckIn('${challenge.id}', '${orgId}')" class="relative w-full py-4 rounded-xl text-base font-bold text-cream transition-transform duration-200 hover:scale-[1.02] active:scale-[0.98] overflow-hidden" style="background: linear-gradient(135deg, #7BAF7A 0%, #5B8C5A 100%); box-shadow: 0 4px 16px rgba(91,140,90,0.3), 0 1px 3px rgba(0,0,0,0.08);">
-                <span id="checkin-text">${actionText}</span>
-                <span id="checkin-ring" class="absolute inset-0 rounded-xl border-4 border-sage opacity-0 pointer-events-none"></span>
-              </button>
-              ${challenge.grace_period > 0 ? `
-                <p class="text-xs text-slate-brand/40 mt-3">
-                  Grace: <span class="${graceUsed >= challenge.grace_period ? 'text-coral font-semibold' : 'text-amber-brand font-semibold'}">${graceUsed} of ${challenge.grace_period}</span> used this week
-                </p>
-              ` : ''}
-            </div>
-          `}
+          ` : pactCards}
 
-          <!-- Members -->
-          <div class="rounded-2xl p-5" style="background: white; box-shadow: 0 2px 12px rgba(30,36,50,0.06), 0 1px 3px rgba(30,36,50,0.04);">
-            <div class="flex items-center justify-between mb-2">
-              <h3 class="font-display text-base text-slate-brand" style="letter-spacing:-0.02em">Members</h3>
-              <span class="text-xs text-slate-brand/35">${members.length} people</span>
-            </div>
-            ${memberHtml}
-          </div>
+          <button onclick="navigate('/add-pact/${orgId}')" class="w-full py-3 rounded-xl text-sm font-semibold text-amber-brand border-2 border-dashed border-amber-brand/20 hover:border-amber-brand/40 hover:bg-amber-brand/5 active:bg-amber-brand/8 transition-colors duration-200 mt-2">
+            + Add Pact
+          </button>
         </div>
       `;
     }
 
     async function handleCheckIn(challengeId, orgId) {
-      const btn = document.getElementById('checkin-btn');
-      const text = document.getElementById('checkin-text');
-      const ring = document.getElementById('checkin-ring');
+      // Find the button that was clicked (event delegation)
+      const btn = event?.target?.closest?.('.checkin-btn') || event?.target;
       if (!btn) return;
 
       btn.disabled = true;
-      text.textContent = 'Checking in...';
+      btn.textContent = 'Checking in...';
 
       try {
         await sb.from('check_ins').upsert({
@@ -1262,20 +1272,16 @@
           created_at: new Date().toISOString(),
         }, { onConflict: 'challenge_id,user_id,check_date' });
 
-        // Celebration animation
-        btn.classList.add('check-celebrate');
-        ring.classList.add('check-ring');
-        text.textContent = 'Done!';
+        btn.textContent = 'Done!';
         btn.style.background = 'linear-gradient(135deg, #5B8C5A 0%, #3E6A3D 100%)';
-
         showToast('Checked in! Keep it going!', 'success');
 
-        // Refresh after a brief celebration
-        setTimeout(() => renderPactView(orgId), 800);
+        // Refresh after brief celebration
+        setTimeout(() => renderPactView(orgId), 600);
       } catch (err) {
         showToast(err.message || 'Failed to check in', 'error');
         btn.disabled = false;
-        text.textContent = 'Try again';
+        btn.textContent = 'Try again';
       }
     }
 
