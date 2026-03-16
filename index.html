@@ -512,6 +512,14 @@
       const challenges = challengeRes.data || [];
       const members = membersRes.data || [];
 
+      // Fetch pact-level memberships
+      const challengeIds = challenges.map(c => c.id);
+      let pactMembers = [];
+      if (challengeIds.length) {
+        const { data } = await sb.from('pact_members').select('*').in('challenge_id', challengeIds);
+        pactMembers = data || [];
+      }
+
       // Fetch profiles for members
       const userIds = members.map(m => m.user_id);
       const { data: profiles } = await sb.from('profiles').select('*').in('id', userIds);
@@ -519,10 +527,10 @@
       // Fetch check-ins for past 14 days
       const { data: checkIns } = await sb
         .from('check_ins').select('*')
-        .in('challenge_id', challenges.map(c => c.id))
+        .in('challenge_id', challengeIds)
         .gte('check_date', daysAgo(14));
 
-      return { org, challenges, members, profiles: profiles || [], checkIns: checkIns || [] };
+      return { org, challenges, members, profiles: profiles || [], checkIns: checkIns || [], pactMembers };
     }
 
     async function fetchDashboardData() {
@@ -1098,7 +1106,7 @@
         btn.textContent = 'Adding...';
 
         try {
-          await sb.from('challenges').insert({
+          const { data: newPact, error: insertErr } = await sb.from('challenges').insert({
             org_id: orgId,
             name: document.getElementById('c-name').value.trim(),
             description: document.getElementById('c-desc').value.trim(),
@@ -1108,7 +1116,11 @@
             grace_period: parseInt(document.getElementById('c-grace').value),
             start_date: document.getElementById('c-start').value,
             active: true,
-          });
+          }).select().single();
+          if (insertErr) throw insertErr;
+
+          // Auto-join creator to the pact
+          await sb.from('pact_members').insert({ challenge_id: newPact.id, user_id: state.user.id });
 
           showToast('Pact added!', 'success');
           navigate('/pact/' + orgId);
@@ -1185,7 +1197,7 @@
       const content = document.getElementById('pact-content');
       if (!content || !data.org) return;
 
-      const { org, challenges, members, profiles, checkIns } = data;
+      const { org, challenges, members, profiles, checkIns, pactMembers } = data;
       const isCreator = org.created_by === state.user.id;
 
       // Store challenge data for edit modal
@@ -1194,11 +1206,17 @@
       // Build a card for each challenge/pact
       const pactCards = challenges.map(challenge => {
         const startDate = challenge.start_date;
-        const myStatus = getMemberStatus(checkIns, challenge.id, state.user.id, challenge.grace_period, startDate);
-        const graceUsed = getGraceUsed(checkIns, challenge.id, state.user.id, challenge.grace_period, startDate);
-        const actionText = challenge.challenge_type === 'avoid' ? 'I stayed clean' : 'I did it';
         const penalty = challenge.stake_amount;
-        const memberList = buildMemberHtml(members, profiles, checkIns, challenge);
+
+        // Get members who joined THIS pact
+        const thisPactMemberIds = pactMembers.filter(pm => pm.challenge_id === challenge.id).map(pm => pm.user_id);
+        const iJoined = thisPactMemberIds.includes(state.user.id);
+        const pactMembersList = members.filter(m => thisPactMemberIds.includes(m.user_id));
+
+        const myStatus = iJoined ? getMemberStatus(checkIns, challenge.id, state.user.id, challenge.grace_period, startDate) : null;
+        const graceUsed = iJoined ? getGraceUsed(checkIns, challenge.id, state.user.id, challenge.grace_period, startDate) : 0;
+        const actionText = challenge.challenge_type === 'avoid' ? 'I stayed clean' : 'I did it';
+        const memberList = buildMemberHtml(pactMembersList, profiles, checkIns, challenge);
 
         return `
           <!-- Pact: ${escapeHtml(challenge.name)} -->
@@ -1218,29 +1236,41 @@
               <p class="text-xs text-slate-brand/45" style="line-height:1.6">${escapeHtml(challenge.description)}</p>
             </div>
 
-            <!-- Check-in -->
-            <div class="px-5 pb-3">
-              ${myStatus === 'done' ? `
-                <div class="flex items-center gap-2 py-2.5 px-4 rounded-xl" style="background: rgba(91,140,90,0.06); border: 1px solid rgba(91,140,90,0.15);">
-                  <svg class="w-4 h-4 text-sage flex-shrink-0" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"/></svg>
-                  <span class="text-xs font-semibold text-sage">Checked in today</span>
-                </div>
-              ` : `
-                <button onclick="handleCheckIn('${challenge.id}', '${orgId}')" class="checkin-btn w-full py-3 rounded-xl text-sm font-bold text-cream transition-transform duration-200 hover:scale-[1.01] active:scale-[0.98]" style="background: linear-gradient(135deg, #7BAF7A 0%, #5B8C5A 100%); box-shadow: 0 4px 16px rgba(91,140,90,0.3), 0 1px 3px rgba(0,0,0,0.08);">
-                  ${actionText}
+            ${iJoined ? `
+              <!-- Check-in (joined) -->
+              <div class="px-5 pb-3">
+                ${myStatus === 'done' ? `
+                  <div class="flex items-center gap-2 py-2.5 px-4 rounded-xl" style="background: rgba(91,140,90,0.06); border: 1px solid rgba(91,140,90,0.15);">
+                    <svg class="w-4 h-4 text-sage flex-shrink-0" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"/></svg>
+                    <span class="text-xs font-semibold text-sage">Checked in today</span>
+                  </div>
+                ` : `
+                  <button onclick="handleCheckIn('${challenge.id}', '${orgId}')" class="checkin-btn w-full py-3 rounded-xl text-sm font-bold text-cream transition-transform duration-200 hover:scale-[1.01] active:scale-[0.98]" style="background: linear-gradient(135deg, #7BAF7A 0%, #5B8C5A 100%); box-shadow: 0 4px 16px rgba(91,140,90,0.3), 0 1px 3px rgba(0,0,0,0.08);">
+                    ${actionText}
+                  </button>
+                  ${challenge.grace_period > 0 ? `
+                    <p class="text-[10px] text-slate-brand/35 mt-2 text-center">
+                      Grace: <span class="${graceUsed >= challenge.grace_period ? 'text-coral font-semibold' : 'text-amber-brand font-semibold'}">${graceUsed} of ${challenge.grace_period}</span> used this week
+                    </p>
+                  ` : ''}
+                `}
+              </div>
+            ` : `
+              <!-- Join Pact button (not yet joined) -->
+              <div class="px-5 pb-3">
+                <button onclick="joinPact('${challenge.id}', '${orgId}')" class="join-pact-btn w-full py-3 rounded-xl text-sm font-bold text-amber-brand border-2 border-amber-brand/25 hover:border-amber-brand/50 hover:bg-amber-brand/5 active:bg-amber-brand/8 transition-all duration-200">
+                  Join This Pact
                 </button>
-                ${challenge.grace_period > 0 ? `
-                  <p class="text-[10px] text-slate-brand/35 mt-2 text-center">
-                    Grace: <span class="${graceUsed >= challenge.grace_period ? 'text-coral font-semibold' : 'text-amber-brand font-semibold'}">${graceUsed} of ${challenge.grace_period}</span> used this week
-                  </p>
-                ` : ''}
-              `}
-            </div>
+                <p class="text-[10px] text-slate-brand/30 mt-1.5 text-center">${thisPactMemberIds.length} member${thisPactMemberIds.length !== 1 ? 's' : ''} joined</p>
+              </div>
+            `}
 
             <!-- Member status for this pact -->
-            <div class="px-5 pb-4 pt-1 border-t border-slate-brand/5">
-              ${memberList}
-            </div>
+            ${pactMembersList.length > 0 ? `
+              <div class="px-5 pb-4 pt-1 border-t border-slate-brand/5">
+                ${memberList}
+              </div>
+            ` : ''}
           </div>
         `;
       }).join('');
@@ -1284,6 +1314,23 @@
           </div>
         </div>
       `;
+    }
+
+    async function joinPact(challengeId, orgId) {
+      const btn = event?.target?.closest?.('.join-pact-btn') || event?.target;
+      if (!btn) return;
+      btn.disabled = true;
+      btn.textContent = 'Joining...';
+      try {
+        const { error } = await sb.from('pact_members').insert({ challenge_id: challengeId, user_id: state.user.id });
+        if (error) throw error;
+        showToast('You joined the pact!', 'success');
+        renderPactView(orgId);
+      } catch (err) {
+        showToast(err.message || 'Failed to join', 'error');
+        btn.disabled = false;
+        btn.textContent = 'Join This Pact';
+      }
     }
 
     async function handleCheckIn(challengeId, orgId) {
@@ -1546,7 +1593,7 @@
       const content = document.getElementById('settlement-content');
       if (!content || !data.org) return;
 
-      const { org, challenges, members, profiles, checkIns } = data;
+      const { org, challenges, members, profiles, checkIns, pactMembers } = data;
 
       // Determine the month to calculate settlement for
       const now = new Date();
@@ -1565,31 +1612,31 @@
         monthCheckIns = cis || [];
       }
 
-      // Calculate violations per person per pact
-      // A violation = a day where check-in was missed AND it exceeded their grace period for that week
-      const violations = {}; // { oderId: { pactId: count } }
+      // Calculate violations per person per pact (only for pact members)
+      const violations = {}; // { userId: { pactId: count } }
       members.forEach(m => { violations[m.user_id] = {}; });
 
       challenges.forEach(challenge => {
         const startDate = challenge.start_date;
-        if (startDate > monthEnd) return; // Challenge hasn't started yet
+        if (startDate > monthEnd) return;
+
+        // Only count members who joined this specific pact
+        const thisPactMemberIds = pactMembers.filter(pm => pm.challenge_id === challenge.id).map(pm => pm.user_id);
+        const thisPactMembers = members.filter(m => thisPactMemberIds.includes(m.user_id));
 
         const effectiveStart = startDate > monthStart ? startDate : monthStart;
         const d = new Date(effectiveStart + 'T00:00:00');
         const end = new Date(monthEnd + 'T00:00:00');
 
-        // Track grace per week per user
-        const weeklyMisses = {}; // { oderId: { weekKey: missCount } }
-        members.forEach(m => { weeklyMisses[m.user_id] = {}; });
+        const weeklyMisses = {};
+        thisPactMembers.forEach(m => { weeklyMisses[m.user_id] = {}; });
 
         while (d <= end) {
           const ds = d.toISOString().split('T')[0];
           const weekKey = getWeekStart(ds);
-
-          // Don't count today as a violation yet
           if (ds === todayStr()) { d.setDate(d.getDate() + 1); continue; }
 
-          members.forEach(m => {
+          thisPactMembers.forEach(m => {
             const ci = monthCheckIns.find(c => c.challenge_id === challenge.id && c.user_id === m.user_id && c.check_date === ds);
             if (!ci || !ci.completed) {
               if (!weeklyMisses[m.user_id][weekKey]) weeklyMisses[m.user_id][weekKey] = 0;
@@ -1600,8 +1647,7 @@
           d.setDate(d.getDate() + 1);
         }
 
-        // Convert weekly misses to violations (misses beyond grace period)
-        members.forEach(m => {
+        thisPactMembers.forEach(m => {
           let totalViolations = 0;
           Object.values(weeklyMisses[m.user_id]).forEach(misses => {
             const excess = Math.max(0, misses - challenge.grace_period);
@@ -1611,16 +1657,18 @@
         });
       });
 
-      // Calculate who owes whom
-      // For each pact, each violation costs stake_amount per OTHER member
-      const debts = {}; // { fromId: { toId: amount } }
+      // Calculate who owes whom (only between members of the same pact)
+      const debts = {};
       members.forEach(m => { debts[m.user_id] = {}; members.forEach(m2 => { if (m.user_id !== m2.user_id) debts[m.user_id][m2.user_id] = 0; }); });
 
       challenges.forEach(challenge => {
-        members.forEach(violator => {
+        const thisPactMemberIds = pactMembers.filter(pm => pm.challenge_id === challenge.id).map(pm => pm.user_id);
+        const thisPactMembers = members.filter(m => thisPactMemberIds.includes(m.user_id));
+
+        thisPactMembers.forEach(violator => {
           const vCount = violations[violator.user_id][challenge.id] || 0;
           if (vCount > 0) {
-            members.forEach(recipient => {
+            thisPactMembers.forEach(recipient => {
               if (recipient.user_id !== violator.user_id) {
                 debts[violator.user_id][recipient.user_id] += vCount * challenge.stake_amount;
               }
