@@ -5,5 +5,9 @@
   "scripts": {
     "start": "node serve.mjs",
     "dev": "node serve.mjs"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.99.1",
+    "resend": "^6.9.3"
   }
 }

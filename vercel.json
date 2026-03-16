@@ -13,5 +13,11 @@
       "src": "/(.*)",
       "dest": "serve.mjs"
     }
+  ],
+  "crons": [
+    {
+      "path": "/api/send-reminder",
+      "schedule": "0 6 * * *"
+    }
   ]
 }
