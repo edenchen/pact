@@ -128,6 +128,8 @@
     .dot-grace { background-color: #D4920B; }
     .dot-pending { background-color: #e0dbd2; }
     .dot-future { background-color: #f0ebe122; }
+    .dot-clickable { cursor: pointer; transition: transform 0.15s, box-shadow 0.15s; }
+    .dot-clickable:hover { transform: scale(2.2); box-shadow: 0 0 0 2px rgba(212,146,11,0.4); }
   </style>
 </head>
 <body class="bg-cream min-h-screen font-body">
@@ -1145,12 +1147,20 @@
         const dots = [];
         for (let i = 13; i >= 0; i--) {
           const dateStr = daysAgo(i);
-          if (dateStr < startDate) { dots.push('dot-future'); continue; }
+          if (dateStr < startDate) { dots.push({cls: 'dot-future'}); continue; }
           const ci = checkIns.find(c => c.challenge_id === challenge.id && c.user_id === m.user_id && c.check_date === dateStr);
-          if (i === 0 && (!ci || !ci.completed)) dots.push('dot-pending');
-          else if (ci && ci.completed) dots.push('dot-complete');
-          else if (ci && !ci.completed) dots.push('dot-missed');
-          else dots.push('dot-pending');
+          if (ci && ci.completed) {
+            dots.push({cls: 'dot-complete'});
+          } else if (isMe && i > 0) {
+            // Past day, not completed — clickable for backfill
+            dots.push({cls: (ci && !ci.completed) ? 'dot-missed dot-clickable' : 'dot-pending dot-clickable', date: dateStr});
+          } else if (i === 0 && (!ci || !ci.completed)) {
+            dots.push({cls: 'dot-pending'});
+          } else if (ci && !ci.completed) {
+            dots.push({cls: 'dot-missed'});
+          } else {
+            dots.push({cls: 'dot-pending'});
+          }
         }
 
         const statusIcon = status === 'done'
@@ -1168,7 +1178,10 @@
                 ${streak > 0 ? `<span class="text-[10px] font-semibold text-amber-brand">${streak}d</span>` : ''}
               </div>
               <div class="flex gap-0.5 mt-1">
-                ${dots.map(d => `<span class="w-1.5 h-1.5 rounded-full ${d}"></span>`).join('')}
+                ${dots.map(d => d.date
+                  ? `<span class="w-1.5 h-1.5 rounded-full ${d.cls}" title="Click to fill in ${d.date}" onclick="backfillCheckIn('${challenge.id}', '${challenge.org_id}', '${d.date}')"></span>`
+                  : `<span class="w-1.5 h-1.5 rounded-full ${d.cls}"></span>`
+                ).join('')}
               </div>
             </div>
           </div>
@@ -1360,6 +1373,25 @@
         showToast(err.message || 'Failed to check in', 'error');
         btn.disabled = false;
         btn.textContent = 'Try again';
+      }
+    }
+
+    async function backfillCheckIn(challengeId, orgId, dateStr) {
+      const nice = new Date(dateStr + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+      if (!confirm(`Mark ${nice} as completed?`)) return;
+      try {
+        const { error } = await sb.from('check_ins').upsert({
+          challenge_id: challengeId,
+          user_id: state.user.id,
+          check_date: dateStr,
+          completed: true,
+          created_at: new Date().toISOString(),
+        }, { onConflict: 'challenge_id,user_id,check_date' });
+        if (error) throw error;
+        showToast(`${nice} filled in!`, 'success');
+        renderPactView(orgId);
+      } catch (err) {
+        showToast(err.message || 'Failed to backfill', 'error');
       }
     }
 
