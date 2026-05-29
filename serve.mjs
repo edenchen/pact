@@ -98,6 +98,13 @@ const server = createServer(async (req, res) => {
 
   // ---------- Cron: Send 11pm reminders ----------
   if (pathname === '/api/send-reminder' && req.method === 'GET') {
+    // Email notifications are off by default. Set EMAILS_ENABLED=true to re-enable.
+    if (process.env.EMAILS_ENABLED !== 'true') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ sent: 0, message: 'Email notifications disabled' }));
+      return;
+    }
+
     // Verify cron secret (Vercel sends this automatically)
     const cronSecret = process.env.CRON_SECRET;
     if (cronSecret) {
