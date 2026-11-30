@@ -8,10 +8,13 @@ Pact is a small Node.js app with a single HTML interface and Supabase authentica
 | --- | --- |
 | GitHub | https://github.com/edenchen/pact |
 | Live app | https://pact-six.vercel.app |
+| Original app address | https://makepact.vercel.app |
 | Vercel | https://vercel.com/eden-chen-personal/pact |
 | Supabase | https://supabase.com/dashboard/project/ujjqzrzbrwzxscfxawjl |
 
 The Supabase project is named `accountability`. Vercel belongs to the `Eden Chen Personal` workspace. It is separate from the company Vercel account.
+
+Both app addresses are attached to the personal project and follow its production deployments.
 
 ## Local development
 
