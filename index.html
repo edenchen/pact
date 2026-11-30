@@ -338,9 +338,26 @@
               eq: async (col, val) => ({ data: [vals], error: null }),
               match: async (m) => ({ data: [vals], error: null }),
             }),
-            delete: () => ({
-              eq: async (col, val) => ({ data: [], error: null }),
-            }),
+            delete: () => {
+              if (table !== 'orgs') return { eq: async () => ({ data: [], error: null }) };
+              const query = createQueryBuilder(table);
+              query.then = resolve => {
+                const removed = filterData(table, query).data.filter(org => org.created_by === demoUser.id);
+                const orgIds = new Set(removed.map(org => org.id));
+                const challengeIds = new Set(demoChallenges.filter(pact => orgIds.has(pact.org_id)).map(pact => pact.id));
+                const removeMatching = (rows, matches) => {
+                  for (let i = rows.length - 1; i >= 0; i--) {
+                    if (matches(rows[i])) rows.splice(i, 1);
+                  }
+                };
+                removeMatching(demoOrgs, org => orgIds.has(org.id));
+                removeMatching(demoOrgMembers, member => orgIds.has(member.org_id));
+                removeMatching(demoChallenges, pact => challengeIds.has(pact.id));
+                removeMatching(demoCheckIns, checkIn => challengeIds.has(checkIn.challenge_id));
+                resolve({ data: removed, error: null });
+              };
+              return query;
+            },
           };
           return builder;
         },
@@ -1330,8 +1347,53 @@
               Settlement
             </button>
           </div>
+          ${isCreator ? `
+            <div class="pt-4 text-center">
+              <button type="button" onclick="deleteGroup('${orgId}', this)" class="px-4 py-2 rounded-lg text-sm font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50 disabled:cursor-wait transition-colors duration-200">
+                Delete Group
+              </button>
+            </div>
+          ` : ''}
         </div>
       `;
+    }
+
+    async function deleteGroup(orgId, button) {
+      if (button?.disabled) return;
+      if (button) {
+        button.disabled = true;
+        button.textContent = 'Please wait...';
+      }
+      try {
+        const userId = state.user?.id;
+        if (!userId) throw new Error('Sign in to delete a group.');
+        const { data: org, error: readError } = await sb.from('orgs')
+          .select('id, name, created_by').eq('id', orgId).single();
+        if (readError) throw readError;
+        if (!org || org.created_by !== userId) throw new Error('Only the group creator can delete this group.');
+        if (!confirm(`Delete "${org.name}"? This permanently deletes the group, all its pacts, and all check in history for every member. This cannot be undone.`)) return;
+
+        if (button) button.textContent = 'Deleting...';
+        const { data: deleted, error } = await sb.from('orgs').delete()
+          .eq('id', orgId).eq('created_by', userId).select('id');
+        if (error) throw error;
+        if (deleted?.length !== 1 || deleted[0].id !== orgId) {
+          throw new Error('The group could not be deleted. Refresh and try again.');
+        }
+        state.orgs = state.orgs.filter(group => group.id !== orgId);
+        Object.keys(_editChallenges).forEach(id => {
+          if (_editChallenges[id].org_id === orgId) delete _editChallenges[id];
+        });
+        showToast('Group deleted', 'success');
+        navigate('/dashboard');
+      } catch (err) {
+        showToast(err.message || 'Failed to delete group', 'error');
+      } finally {
+        if (button) {
+          button.disabled = false;
+          button.textContent = 'Delete Group';
+        }
+      }
     }
 
     async function joinPact(challengeId, orgId) {
