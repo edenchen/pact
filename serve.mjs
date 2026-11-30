@@ -1,6 +1,6 @@
 import { createServer } from 'http';
-import { readFile, stat } from 'fs/promises';
-import { join, extname, dirname } from 'path';
+import { readFile } from 'fs/promises';
+import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import { createHmac } from 'crypto';
 
@@ -23,42 +23,25 @@ try {
   }
 } catch { /* no .env file */ }
 
+// Dashboard values pasted into hosting settings can contain trailing newlines.
+for (const key of ['SUPABASE_URL', 'SUPABASE_ANON_KEY', 'SUPABASE_SERVICE_KEY', 'APP_URL']) {
+  if (process.env[key]) process.env[key] = process.env[key].trim();
+}
+
 const PORT = process.env.PORT || 3000;
 
-const MIME_TYPES = {
-  '.html': 'text/html',
-  '.css': 'text/css',
-  '.js': 'application/javascript',
-  '.mjs': 'application/javascript',
-  '.json': 'application/json',
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.gif': 'image/gif',
-  '.svg': 'image/svg+xml',
-  '.ico': 'image/x-icon',
-  '.woff': 'font/woff',
-  '.woff2': 'font/woff2',
-  '.ttf': 'font/ttf',
-  '.otf': 'font/otf',
-  '.webp': 'image/webp',
-  '.webm': 'video/webm',
-  '.mp4': 'video/mp4',
-  '.txt': 'text/plain',
-  '.xml': 'application/xml',
-  '.pdf': 'application/pdf',
-};
-
 // ---------- Token helpers ----------
-const TOKEN_SECRET = process.env.CHECKIN_SECRET || process.env.SUPABASE_ANON_KEY || 'pact-secret';
+const TOKEN_SECRET = process.env.CHECKIN_SECRET || process.env.CRON_SECRET;
 
 function makeCheckinToken(userId, challengeId, date) {
+  if (!TOKEN_SECRET) throw new Error('Checkin signing secret is not configured');
   const payload = `${userId}:${challengeId}:${date}`;
   const sig = createHmac('sha256', TOKEN_SECRET).update(payload).digest('hex').slice(0, 16);
   return Buffer.from(`${payload}:${sig}`).toString('base64url');
 }
 
 function verifyCheckinToken(token) {
+  if (!TOKEN_SECRET) return null;
   try {
     const decoded = Buffer.from(token, 'base64url').toString();
     const parts = decoded.split(':');
@@ -179,7 +162,7 @@ const server = createServer(async (req, res) => {
       // Send emails via Resend
       const { Resend } = await import('resend');
       const resend = new Resend(process.env.RESEND_API_KEY);
-      const baseUrl = process.env.APP_URL || 'https://makepact.vercel.app';
+      const baseUrl = process.env.APP_URL || 'https://pact-six.vercel.app';
 
       let sentCount = 0;
       for (const [userId, userReminders] of Object.entries(byUser)) {
@@ -297,34 +280,34 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  // Serve static files
-  let filePath = join(__dirname, pathname === '/' ? 'index.html' : pathname);
-
+  // This app has one public file. Never serve files from the project directory.
+  let decodedPath;
   try {
-    const fileStat = await stat(filePath);
-    if (fileStat.isDirectory()) {
-      filePath = join(filePath, 'index.html');
-    }
-    const data = await readFile(filePath);
-    const ext = extname(filePath).toLowerCase();
-    const contentType = MIME_TYPES[ext] || 'application/octet-stream';
-    res.writeHead(200, { 'Content-Type': contentType });
-    res.end(data);
+    decodedPath = decodeURIComponent(pathname);
   } catch {
-    // SPA fallback: non-file, non-API requests return index.html
-    if (!pathname.startsWith('/api/')) {
-      try {
-        const indexData = await readFile(join(__dirname, 'index.html'));
-        res.writeHead(200, { 'Content-Type': 'text/html' });
-        res.end(indexData);
-      } catch {
-        res.writeHead(404, { 'Content-Type': 'text/plain' });
-        res.end('Not Found');
-      }
-    } else {
-      res.writeHead(404, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Not Found' }));
-    }
+    res.writeHead(400, { 'Content-Type': 'text/plain' });
+    res.end('Bad Request');
+    return;
+  }
+  const isApi = decodedPath === '/api' || decodedPath.startsWith('/api/');
+  const isAppRoute = decodedPath === '/index.html' || !decodedPath.includes('.');
+  if (isApi || !isAppRoute) {
+    res.writeHead(404, { 'Content-Type': isApi ? 'application/json' : 'text/plain' });
+    res.end(isApi ? JSON.stringify({ error: 'Not Found' }) : 'Not Found');
+    return;
+  }
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    res.writeHead(405, { 'Content-Type': 'text/plain', Allow: 'GET, HEAD' });
+    res.end('Method Not Allowed');
+    return;
+  }
+  try {
+    const indexData = await readFile(join(__dirname, 'index.html'));
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    res.end(req.method === 'HEAD' ? undefined : indexData);
+  } catch {
+    res.writeHead(500, { 'Content-Type': 'text/plain' });
+    res.end('Unable to load Pact');
   }
 });
 
@@ -353,12 +336,12 @@ function checkinResultPage(success, title, message) {
     ${icon}
     <h1>${title}</h1>
     <p>${message}</p>
-    <a href="https://makepact.vercel.app" class="btn">Open Pact</a>
+    <a href="/" class="btn">Open Pact</a>
   </div>
 </body>
 </html>`;
 }
 
 server.listen(PORT, () => {
-  console.log(`Server running at http://localhost:${PORT}`);
+  console.log(`Server running at http://localhost:${server.address().port}`);
 });

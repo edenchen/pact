@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
+    "test": "node --test",
     "start": "node serve.mjs",
     "dev": "node serve.mjs"
   },
