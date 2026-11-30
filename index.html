@@ -1046,8 +1046,8 @@
             </div>
 
             <div>
-              <label class="block text-xs font-semibold text-slate-brand/60 uppercase tracking-wide mb-1.5">Description</label>
-              <textarea id="c-desc" rows="2" placeholder="What's everyone committing to?" required class="w-full px-4 py-3 rounded-xl text-sm text-slate-brand placeholder-slate-brand/25 border-2 border-slate-brand/8 focus:border-amber-brand/50 focus:ring-0 outline-none bg-white resize-none transition-colors duration-200" style="box-shadow: 0 1px 3px rgba(30,36,50,0.04);"></textarea>
+              <label for="c-desc" class="block text-xs font-semibold text-slate-brand/60 uppercase tracking-wide mb-1.5">Description (optional)</label>
+              <textarea id="c-desc" rows="2" placeholder="What's everyone committing to?" class="w-full px-4 py-3 rounded-xl text-sm text-slate-brand placeholder-slate-brand/25 border-2 border-slate-brand/8 focus:border-amber-brand/50 focus:ring-0 outline-none bg-white resize-none transition-colors duration-200" style="box-shadow: 0 1px 3px rgba(30,36,50,0.04);"></textarea>
             </div>
 
             <div class="grid grid-cols-2 gap-4">
@@ -1069,8 +1069,9 @@
 
             <div class="grid grid-cols-2 gap-4">
               <div>
-                <label class="block text-xs font-semibold text-slate-brand/60 uppercase tracking-wide mb-1.5">Penalty / Person ($)</label>
-                <input id="c-stake" type="number" min="1" max="100" value="5" required class="w-full px-4 py-3 rounded-xl text-sm text-slate-brand border-2 border-slate-brand/8 focus:border-amber-brand/50 focus:ring-0 outline-none bg-white transition-colors duration-200" style="box-shadow: 0 1px 3px rgba(30,36,50,0.04);">
+                <label for="c-stake" class="block text-xs font-semibold text-slate-brand/60 uppercase tracking-wide mb-1.5">Penalty / Person ($)</label>
+                <input id="c-stake" type="number" min="0" max="100" value="0" aria-describedby="c-stake-help" class="w-full px-4 py-3 rounded-xl text-sm text-slate-brand border-2 border-slate-brand/8 focus:border-amber-brand/50 focus:ring-0 outline-none bg-white transition-colors duration-200" style="box-shadow: 0 1px 3px rgba(30,36,50,0.04);">
+                <p id="c-stake-help" class="text-xs text-slate-brand/45 mt-1.5">Optional. Leave blank or enter 0 for no penalty.</p>
               </div>
               <div>
                 <label class="block text-xs font-semibold text-slate-brand/60 uppercase tracking-wide mb-1.5">Grace Days/Week</label>
@@ -1111,10 +1112,10 @@
           const { data: newPact, error: insertErr } = await sb.from('challenges').insert({
             org_id: orgId,
             name: document.getElementById('c-name').value.trim(),
-            description: document.getElementById('c-desc').value.trim(),
+            description: document.getElementById('c-desc').value.trim() || null,
             challenge_type: document.getElementById('c-type').value,
             frequency: document.getElementById('c-freq').value,
-            stake_amount: parseFloat(document.getElementById('c-stake').value),
+            stake_amount: Number(document.getElementById('c-stake').value),
             grace_period: parseInt(document.getElementById('c-grace').value),
             start_date: document.getElementById('c-start').value,
             active: true,
@@ -1244,10 +1245,10 @@
                 <div class="flex items-center gap-2 text-[10px] text-slate-brand/40 flex-shrink-0">
                   <span>${challenge.frequency === 'daily' ? 'Daily' : 'Weekly'}</span>
                   <span>&middot;</span>
-                  <span class="text-coral font-semibold">$${penalty}/person</span>
+                  ${penalty > 0 ? `<span class="text-coral font-semibold">$${penalty}/person</span>` : '<span>No penalty</span>'}
                 </div>
               </div>
-              <p class="text-xs text-slate-brand/45" style="line-height:1.6">${escapeHtml(challenge.description)}</p>
+              ${challenge.description ? `<p class="text-xs text-slate-brand/45" style="line-height:1.6">${escapeHtml(challenge.description)}</p>` : ''}
             </div>
 
             ${iJoined ? `
@@ -1546,8 +1547,8 @@
               <input id="ep-name" type="text" value="${escapeHtml(c.name)}" required class="${inputClass}" style="${inputShadow}">
             </div>
             <div>
-              <label class="${labelClass}">Description</label>
-              <textarea id="ep-desc" rows="2" required class="${inputClass} resize-none" style="${inputShadow}">${escapeHtml(c.description || '')}</textarea>
+              <label for="ep-desc" class="${labelClass}">Description (optional)</label>
+              <textarea id="ep-desc" rows="2" class="${inputClass} resize-none" style="${inputShadow}">${escapeHtml(c.description || '')}</textarea>
             </div>
             <div class="grid grid-cols-2 gap-4">
               <div>
@@ -1567,8 +1568,9 @@
             </div>
             <div class="grid grid-cols-2 gap-4">
               <div>
-                <label class="${labelClass}">Penalty / Person ($)</label>
-                <input id="ep-stake" type="number" min="1" max="100" value="${c.stake_amount}" required class="${inputClass}" style="${inputShadow}">
+                <label for="ep-stake" class="${labelClass}">Penalty / Person ($)</label>
+                <input id="ep-stake" type="number" min="0" max="100" value="${c.stake_amount ?? 0}" aria-describedby="ep-stake-help" class="${inputClass}" style="${inputShadow}">
+                <p id="ep-stake-help" class="text-xs text-slate-brand/45 mt-1.5">Optional. Leave blank or enter 0 for no penalty.</p>
               </div>
               <div>
                 <label class="${labelClass}">Grace Days/Week</label>
@@ -1601,10 +1603,10 @@
         try {
           const { error } = await sb.from('challenges').update({
             name: document.getElementById('ep-name').value.trim(),
-            description: document.getElementById('ep-desc').value.trim(),
+            description: document.getElementById('ep-desc').value.trim() || null,
             challenge_type: document.getElementById('ep-type').value,
             frequency: document.getElementById('ep-freq').value,
-            stake_amount: parseFloat(document.getElementById('ep-stake').value),
+            stake_amount: Number(document.getElementById('ep-stake').value),
             grace_period: parseInt(document.getElementById('ep-grace').value),
           }).eq('id', challengeId);
           if (error) throw error;
